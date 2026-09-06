@@ -5,7 +5,6 @@ import (
 	"crypto/tls"
 	"net"
 	"net/http"
-	_ "net/http/pprof" // for runtime profiling
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -13,6 +12,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	_ "net/http/pprof" // for runtime profiling
 
 	"github.com/cockroachdb/errors"
 	"github.com/sirupsen/logrus"
@@ -27,6 +28,8 @@ import (
 	"k8s.io/mount-utils"
 
 	"github.com/longhorn/go-lvm-helper/pkg/lvm"
+
+	commonnet "github.com/longhorn/go-common-libs/net"
 	engineutil "github.com/longhorn/longhorn-engine/pkg/util"
 	spdk "github.com/longhorn/longhorn-spdk-engine/pkg/spdk"
 	spdkutil "github.com/longhorn/longhorn-spdk-engine/pkg/util"
@@ -74,6 +77,10 @@ func StartCmd() *cli.Command {
 			&cli.BoolFlag{
 				Name:  "local-data-engine-enabled",
 				Usage: "enable the LVM-backed local data engine",
+			},
+			&cli.StringFlag{
+				Name:  "ip-family",
+				Usage: "select the IP family of the V2 data engine instance addresses (empty, ipv4, or ipv6)",
 			},
 		},
 		Action: func(_ context.Context, c *cli.Command) error {
@@ -147,6 +154,11 @@ func unfreezeFilesystems() error {
 }
 
 func start(c *cli.Command) (err error) {
+	ipFamily, err := commonnet.ParseIPFamily(c.String("ip-family"))
+	if err != nil {
+		return errors.Wrap(err, "invalid --ip-family: must be empty, ipv4, or ipv6")
+	}
+
 	listen := c.String("listen")
 	logsDir := c.String("logs-dir")
 	processPortRange := c.String("port-range")
@@ -264,7 +276,7 @@ func start(c *cli.Command) (err error) {
 
 	// Start spdk server
 	if spdkEnabled {
-		spdkGRPCServer, spdkGRPCListener, err := setupSPDKGRPCServer(ctx, spdkPortRange, addresses[types.SpdkGrpcService], serverTLSConfig, clientTLSConfig)
+		spdkGRPCServer, spdkGRPCListener, err := setupSPDKGRPCServer(ctx, spdkPortRange, addresses[types.SpdkGrpcService], serverTLSConfig, clientTLSConfig, ipFamily)
 		if err != nil {
 			logrus.WithError(err).Errorf("Failed to set up %s", types.SpdkGrpcService)
 			return err
@@ -403,13 +415,13 @@ func setupDiskGRPCServer(ctx context.Context, listen, spdkServiceAddress string,
 	return grpcServer, rpcListener, nil
 }
 
-func setupSPDKGRPCServer(ctx context.Context, portRange, listen string, serverTLSConfig, clientTLSConfig *tls.Config) (*grpc.Server, net.Listener, error) {
+func setupSPDKGRPCServer(ctx context.Context, portRange, listen string, serverTLSConfig, clientTLSConfig *tls.Config, ipFamily commonnet.IPFamily) (*grpc.Server, net.Listener, error) {
 	portStart, portEnd, err := util.ParsePortRange(portRange)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	srv, err := spdk.NewServer(ctx, portStart, portEnd, spdk.NewServiceClientFactory(clientTLSConfig))
+	srv, err := spdk.NewServer(ctx, portStart, portEnd, ipFamily, spdk.NewServiceClientFactory(clientTLSConfig))
 	if err != nil {
 		return nil, nil, err
 	}
