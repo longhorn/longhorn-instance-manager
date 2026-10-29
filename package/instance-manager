@@ -15,6 +15,10 @@ Options:
         --spdk-iobuf-large-pool-size  SPDK iobuf large_pool_count (0 = SPDK default)
         --spdk-iobuf-small-pool-size  SPDK iobuf small_pool_count (0 = SPDK default)
         --spdk-no-hugepage     Disable SPDK hugepage usage
+
+Environment:
+    SPDK_STARTUP_CONFIG        spdk_tgt --json startup config rendered by longhorn-manager; when
+                               set, the --spdk-iobuf-*-pool-size flags are ignored.
     -l, --spdk-log             SPDK log level
     -h, --help                 Show this help message and exit
 EOF
@@ -241,14 +245,28 @@ elif [ "$enable_spdk" -eq 1 ] && [ -n "$spdk_cpumask" ]; then
     fi
 fi
 
-# Feed pool sizes set above their SPDK default (large 1024, small 8192) and the poller cpumask to
-# spdk_tgt via a startup JSON config; with neither nothing is generated and the launch is unchanged.
-iobuf_params=()
-[ "$iobuf_large_pool_size" -gt 1024 ] && iobuf_params+=("\"large_pool_count\": ${iobuf_large_pool_size}")
-[ "$iobuf_small_pool_size" -gt 8192 ] && iobuf_params+=("\"small_pool_count\": ${iobuf_small_pool_size}")
-if [ "$enable_spdk" -eq 1 ] && { [ "${#iobuf_params[@]}" -gt 0 ] || [ -n "$spdk_poller_cpumask" ]; }; then
-    prepare_spdk_startup_config "/tmp/spdk-startup.json" "$spdk_poller_cpumask" "${iobuf_params[@]}"
+# Startup-only SPDK options reach spdk_tgt through a --json config. longhorn-manager
+# renders it (deprecated iobuf flags folded in) into SPDK_STARTUP_CONFIG; the poll groups
+# mask derived above is added unless the config sets nvmf_set_config itself. Without the
+# env var the legacy iobuf flags above their SPDK default (large 1024, small 8192) and the
+# poller cpumask still produce a config; with neither nothing is generated.
+if [ "$enable_spdk" -eq 1 ] && [ -n "${SPDK_STARTUP_CONFIG:-}" ]; then
+    printf '%s\n' "${SPDK_STARTUP_CONFIG}" > /tmp/spdk-startup.json
+    if [ -n "$spdk_poller_cpumask" ] && ! jq -e '[.subsystems[].config[].method] | index("nvmf_set_config")' /tmp/spdk-startup.json >/dev/null 2>&1; then
+        jq --arg mask "$spdk_poller_cpumask" '.subsystems += [{"subsystem": "nvmf", "config": [{"method": "nvmf_set_config", "params": {"poll_groups_mask": $mask}}]}]' /tmp/spdk-startup.json > /tmp/spdk-startup.json.new \
+            && mv /tmp/spdk-startup.json.new /tmp/spdk-startup.json
+    fi
+    echo "Using SPDK startup config from SPDK_STARTUP_CONFIG at /tmp/spdk-startup.json:"
+    cat /tmp/spdk-startup.json
     spdk_options+=("--json" "/tmp/spdk-startup.json")
+elif [ "$enable_spdk" -eq 1 ]; then
+    iobuf_params=()
+    [ "$iobuf_large_pool_size" -gt 1024 ] && iobuf_params+=("\"large_pool_count\": ${iobuf_large_pool_size}")
+    [ "$iobuf_small_pool_size" -gt 8192 ] && iobuf_params+=("\"small_pool_count\": ${iobuf_small_pool_size}")
+    if [ "${#iobuf_params[@]}" -gt 0 ] || [ -n "$spdk_poller_cpumask" ]; then
+        prepare_spdk_startup_config "/tmp/spdk-startup.json" "$spdk_poller_cpumask" "${iobuf_params[@]}"
+        spdk_options+=("--json" "/tmp/spdk-startup.json")
+    fi
 fi
 
 [ "$enable_spdk" -eq 1 ] && enable_spdk_tgt "${spdk_options[@]}"
