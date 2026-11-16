@@ -11,14 +11,15 @@ import (
 
 	"github.com/longhorn/types/pkg/generated/spdkrpc"
 
+	spdktypes "github.com/longhorn/go-spdk-helper/pkg/spdk/types"
 	helpertypes "github.com/longhorn/go-spdk-helper/pkg/types"
 
 	"github.com/longhorn/longhorn-spdk-engine/pkg/types"
 	"github.com/longhorn/longhorn-spdk-engine/pkg/util"
 )
 
-// ShardGroupCreate provisions the EC stack on this node: NVMe-attach to all
-// k+m shards, create bdev_ec, create lvstore + head lvol, expose via NVMe-oF.
+// ShardGroupCreate provisions the EC stack on this node: attach all k+m
+// shards, create bdev_ec, create lvstore + head lvol, expose via NVMe-oF.
 // With salvage_requested=true, dispatches to the recovery path that preserves
 // the existing lvstore on bdev_ec.
 func (s *Server) ShardGroupCreate(ctx context.Context, req *spdkrpc.ShardGroupCreateRequest) (ret *spdkrpc.ShardGroup, err error) {
@@ -217,12 +218,13 @@ func (s *Server) ShardGroupShardReplace(ctx context.Context, req *spdkrpc.ShardG
 	s.RLock()
 	shardGroup := s.shardGroupMap[req.ShardGroupName]
 	spdkClient := s.spdkClient
+	newLocalShard := s.shardMap[req.ShardName]
 	s.RUnlock()
 
 	if shardGroup == nil {
 		return nil, grpcstatus.Errorf(grpccodes.NotFound, "cannot find shardgroup %v", req.ShardGroupName)
 	}
-	state, err := shardGroup.ShardReplace(spdkClient, req.ShardName, req.ShardAddress)
+	state, err := shardGroup.ShardReplace(spdkClient, req.ShardName, req.ShardAddress, newLocalShard)
 	if err != nil {
 		return nil, err
 	}
@@ -425,13 +427,32 @@ func bdevEcSlotStateToProto(state string) spdkrpc.EcSlotState {
 	}
 }
 
+func bdevEcStateToProto(state spdktypes.BdevEcState) spdkrpc.EcState {
+	switch state {
+	case spdktypes.BdevEcStateDegraded:
+		return spdkrpc.EcState_EC_STATE_DEGRADED
+	case spdktypes.BdevEcStateOffline:
+		return spdkrpc.EcState_EC_STATE_OFFLINE
+	default:
+		return spdkrpc.EcState_EC_STATE_ONLINE
+	}
+}
+
+func bdevEcSlotRoleToProto(role spdktypes.BdevEcSlotRole) spdkrpc.EcSlotRole {
+	if role == spdktypes.BdevEcSlotRoleParity {
+		return spdkrpc.EcSlotRole_EC_SLOT_ROLE_PARITY
+	}
+	return spdkrpc.EcSlotRole_EC_SLOT_ROLE_DATA
+}
+
 // getOrCreateShardGroup returns the existing in-memory ShardGroup keyed by
 // req.Name, or constructs a fresh one in InstanceStatePending. Subsequent
 // Create on the returned ShardGroup materializes the SPDK stack.
 //
 // When an existing entry is reused (the same-node re-attach path, where Delete
 // kept the record with cleanupRequired=false), request-bound fields that can
-// legitimately change across a detach/re-attach cycle are refreshed:
+// legitimately change across a detach/re-attach cycle are refreshed. This
+// happens only for a Pending or Stopped entry:
 //
 //   - SalvageRequested: re-attach passes true; the cached value is whatever the
 //     last Create observed.
@@ -481,26 +502,35 @@ func (s *Server) getOrCreateShardGroup(req *spdkrpc.ShardGroupCreateRequest) (*S
 			shardGroup.SpecSize = req.SpecSize
 		}
 
-		shardGroup.SalvageRequested = req.Spec.SalvageRequested
-		shardGroup.Shards = make(map[string]*ShardEndpoint, len(req.Spec.Shards))
-		for shardName, endpoint := range req.Spec.Shards {
-			shardGroup.Shards[shardName] = &ShardEndpoint{
-				Address:   endpoint.Address,
-				SlotIndex: endpoint.SlotIndex,
-			}
+		// A Pending or Stopped ShardGroup is about to be created, so it
+		// takes its shards and salvage flag from the request. In any other
+		// state it keeps its own, because it may still be attached to
+		// those shards.
+		if shardGroup.State == types.InstanceStatePending || shardGroup.State == types.InstanceStateStopped {
+			shardGroup.SalvageRequested = req.Spec.SalvageRequested
+			shardGroup.Shards = s.resolveShardEndpoints(req.Spec.Shards)
 		}
 		return shardGroup, nil
 	}
 
-	shards := map[string]*ShardEndpoint{}
-	for shardName, endpoint := range req.Spec.Shards {
+	return NewShardGroup(s.ctx, req.Name, req.VolumeName, req.SpecSize,
+		req.Spec.DataChunks, req.Spec.ParityChunks, req.Spec.StripSizeKb,
+		s.resolveShardEndpoints(req.Spec.Shards),
+		s.ipFamily, req.Spec.SalvageRequested, s.updateChs[types.InstanceTypeShardGroup]), nil
+}
+
+// resolveShardEndpoints builds the ShardGroup's endpoint map from the request
+// spec. A shard that runs in this Server is recorded as LocalShard; the
+// ShardGroup decides at attach time whether it can use it directly. Caller
+// must hold s.Lock or s.RLock.
+func (s *Server) resolveShardEndpoints(spec map[string]*spdkrpc.ShardEndpoint) map[string]*ShardEndpoint {
+	shards := make(map[string]*ShardEndpoint, len(spec))
+	for shardName, endpoint := range spec {
 		shards[shardName] = &ShardEndpoint{
-			Address:   endpoint.Address,
-			SlotIndex: endpoint.SlotIndex,
+			Address:    endpoint.Address,
+			SlotIndex:  endpoint.SlotIndex,
+			LocalShard: s.shardMap[shardName],
 		}
 	}
-
-	return NewShardGroup(s.ctx, req.Name, req.VolumeName, req.SpecSize,
-		req.Spec.DataChunks, req.Spec.ParityChunks, req.Spec.StripSizeKb, shards,
-		s.ipFamily, req.Spec.SalvageRequested, s.updateChs[types.InstanceTypeShardGroup]), nil
+	return shards
 }

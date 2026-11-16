@@ -2,18 +2,20 @@ module github.com/longhorn/longhorn-instance-manager
 
 go 1.26.0
 
+replace github.com/longhorn/longhorn-spdk-engine => github.com/c3y1huang/longhorn-spdk-engine v0.0.0-20261231011506-ce9775609091
+
 require (
 	github.com/cockroachdb/errors v1.14.0
 	github.com/google/uuid v1.6.0
 	github.com/longhorn/backupstore v0.0.0-20261222033042-beceb3f441c6
 	github.com/longhorn/go-common-libs v0.0.0-20261218042725-9a348eac49b2
 	github.com/longhorn/go-lvm-helper v0.0.0-20261215060225-a03cf0a8534d
-	github.com/longhorn/go-spdk-helper v0.16.1-0.20261229100005-c50e3d28a570
+	github.com/longhorn/go-spdk-helper v0.16.1-0.20261230043739-a85e289e78e6
 	github.com/longhorn/longhorn-engine v1.14.0-dev-20261227.0.20261228104147-d739a5fd51f8
 	github.com/longhorn/longhorn-spdk-engine v1.14.0-dev-20261227.0.20261229122721-cc9ce561840f
 	github.com/longhorn/types v0.0.0-20261204020559-88ed1dde3045
 	github.com/sirupsen/logrus v1.10.2
-	github.com/urfave/cli/v3 v3.14.0
+	github.com/urfave/cli/v3 v3.15.2
 	golang.org/x/sync v0.25.0
 	google.golang.org/grpc v1.85.0
 	google.golang.org/protobuf v1.36.12

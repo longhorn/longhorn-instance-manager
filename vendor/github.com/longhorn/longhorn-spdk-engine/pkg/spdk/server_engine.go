@@ -3,6 +3,7 @@ package spdk
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/cockroachdb/errors"
@@ -12,6 +13,7 @@ import (
 	grpccodes "google.golang.org/grpc/codes"
 	grpcstatus "google.golang.org/grpc/status"
 
+	spdkclient "github.com/longhorn/go-spdk-helper/pkg/spdk/client"
 	"github.com/longhorn/types/pkg/generated/spdkrpc"
 
 	"github.com/longhorn/longhorn-spdk-engine/pkg/api"
@@ -47,19 +49,48 @@ func (s *Server) EngineCreate(ctx context.Context, req *spdkrpc.EngineCreateRequ
 	spdkClient := s.spdkClient
 	s.Unlock()
 
-	backendFactory, err := selectBackendFactory(req.DataLayoutType, s.newServiceClient)
+	localBdevNames := map[string]string{}
+	localShardGroupNames := []string{}
+	if req.DataLayoutType == spdkrpc.DataLayoutType_DATA_LAYOUT_TYPE_SHARDED {
+		for shardGroupName, shardGroupAddress := range req.ReplicaAddressMap {
+			localBdevNames[shardGroupName] = s.stopExposeLocalShardGroup(spdkClient, shardGroupName, shardGroupAddress)
+			if localBdevNames[shardGroupName] != "" {
+				localShardGroupNames = append(localShardGroupNames, shardGroupName)
+			}
+		}
+	}
+
+	backendFactory, err := selectBackendFactory(req.DataLayoutType, localBdevNames, s.newServiceClient)
 	if err != nil {
 		return nil, err
 	}
 
-	return e.Create(spdkClient, req.ReplicaAddressMap, req.PortCount, s.portAllocator, req.SalvageRequested, backendFactory)
+	ret, err = e.Create(spdkClient, req.ReplicaAddressMap, req.PortCount, s.portAllocator, req.SalvageRequested, backendFactory)
+
+	// The head lvols were unexposed for the engine to use. Expose the ones
+	// the engine did not take, or they would stay unexposed: EngineDelete
+	// only exposes the ones the engine took.
+	usedShardGroupNames := getLocalShardGroupNames(e)
+	unusedShardGroupNames := []string{}
+	for _, shardGroupName := range localShardGroupNames {
+		if !slices.Contains(usedShardGroupNames, shardGroupName) {
+			unusedShardGroupNames = append(unusedShardGroupNames, shardGroupName)
+		}
+	}
+	s.startExposeLocalShardGroups(spdkClient, unusedShardGroupNames)
+
+	return ret, err
 }
 
-// selectBackendFactory is the only place the server-layer translates the
-// EngineCreateRequest.DataLayoutType discriminator into an Backend
-// implementation. Once Engine.backends is populated, the engine never
-// re-reads the layout.
-func selectBackendFactory(layout spdkrpc.DataLayoutType, newServiceClient ServiceClientFactory) (BackendFactory, error) {
+// selectBackendFactory is the only place where the server layer turns the
+// EngineCreateRequest.DataLayoutType value into a Backend implementation.
+// Once Engine.backends is populated, the engine never reads the layout again.
+//
+// localBdevNames identifies the backends that run in the same SPDK process as
+// the engine. It maps each such backend to the alias of its head lvol. For
+// any backend that is not in the map, or whose alias is empty, the engine
+// connects over NVMe-oF instead.
+func selectBackendFactory(layout spdkrpc.DataLayoutType, localBdevNames map[string]string, newServiceClient ServiceClientFactory) (BackendFactory, error) {
 	switch layout {
 	case spdkrpc.DataLayoutType_DATA_LAYOUT_TYPE_REPLICATED:
 		return func(name, address string) Backend {
@@ -67,11 +98,77 @@ func selectBackendFactory(layout spdkrpc.DataLayoutType, newServiceClient Servic
 		}, nil
 	case spdkrpc.DataLayoutType_DATA_LAYOUT_TYPE_SHARDED:
 		return func(name, address string) Backend {
-			return newShardGroupBackend(name, address, newServiceClient)
+			return newShardGroupBackend(name, address, localBdevNames[name], newServiceClient)
 		}, nil
 	default:
 		return nil, grpcstatus.Errorf(grpccodes.InvalidArgument, "unsupported data_layout_type %v", layout)
 	}
+}
+
+// stopExposeLocalShardGroup prepares the named ShardGroup for an engine in
+// this SPDK process. It stops exposing the head lvol over NVMe-oF and
+// returns the head lvol alias, which the engine uses as a base bdev.
+//
+// It returns "" when the engine has to connect over NVMe-oF instead:
+//   - The ShardGroup runs on another node.
+//   - A ShardGroup with this name runs in this process, but
+//     shardGroupAddress points to a different one. The engine sends its
+//     ShardGroup RPCs to shardGroupAddress, so its I/O must go there too.
+//   - The ShardGroup is not Running.
+//   - The expose cannot be stopped.
+func (s *Server) stopExposeLocalShardGroup(spdkClient *spdkclient.Client, shardGroupName, shardGroupAddress string) string {
+	s.RLock()
+	shardGroup := s.shardGroupMap[shardGroupName]
+	s.RUnlock()
+	if shardGroup == nil {
+		return ""
+	}
+
+	headAlias, notAttachable, err := shardGroup.StopExposeForLocalAttach(spdkClient, shardGroupAddress)
+	if err != nil {
+		logrus.WithError(err).Warnf("Falling back to NVMe-oF for local ShardGroup %s", shardGroupName)
+		return ""
+	}
+	if notAttachable != "" {
+		logrus.Warnf("Using NVMe-oF instead of local ShardGroup %s: %s", shardGroupName, notAttachable)
+		return ""
+	}
+	return headAlias
+}
+
+// startExposeLocalShardGroups exposes the head lvols of the named
+// ShardGroups over NVMe-oF again.
+//
+// Call it only when the head lvols are not part of a raid bdev. A head lvol
+// that a raid bdev uses cannot be exposed.
+func (s *Server) startExposeLocalShardGroups(spdkClient *spdkclient.Client, shardGroupNames []string) {
+	for _, shardGroupName := range shardGroupNames {
+		s.RLock()
+		shardGroup := s.shardGroupMap[shardGroupName]
+		s.RUnlock()
+		if shardGroup == nil {
+			// The ShardGroup was deleted before the engine.
+			continue
+		}
+		if err := shardGroup.StartExposeAfterLocalDetach(spdkClient); err != nil {
+			logrus.WithError(err).Warnf("Failed to expose the head lvol of ShardGroup %s again", shardGroupName)
+		}
+	}
+}
+
+// getLocalShardGroupNames returns the names of the ShardGroups whose head
+// lvol the engine uses directly as a base bdev.
+func getLocalShardGroupNames(e *Engine) []string {
+	e.RLock()
+	defer e.RUnlock()
+
+	shardGroupNames := []string{}
+	for name, u := range e.backends {
+		if _, ok := u.(*shardGroupBackend); ok && u.LocalBdevName() != "" {
+			shardGroupNames = append(shardGroupNames, name)
+		}
+	}
+	return shardGroupNames
 }
 
 func (s *Server) EngineSnapshotMaxCountSet(ctx context.Context, req *spdkrpc.EngineSnapshotMaxCountSetRequest) (ret *emptypb.Empty, err error) {
@@ -98,6 +195,20 @@ func (s *Server) EngineDelete(ctx context.Context, req *spdkrpc.EngineDeleteRequ
 	e := s.engineMap[req.Name]
 	s.RUnlock()
 
+	if e != nil {
+		e.deleteLock.Lock()
+		defer e.deleteLock.Unlock()
+
+		// Another EngineDelete may have removed this engine while this one
+		// waited. An engine created since then must not be deleted.
+		s.RLock()
+		deleted := s.engineMap[req.Name] != e
+		s.RUnlock()
+		if deleted {
+			return &emptypb.Empty{}, nil
+		}
+	}
+
 	defer func() {
 		if err == nil {
 			s.Lock()
@@ -119,8 +230,24 @@ func (s *Server) EngineDelete(ctx context.Context, req *spdkrpc.EngineDeleteRequ
 	}()
 
 	if e != nil {
-		if err := e.Delete(spdkClient, s.portAllocator); err != nil {
-			return nil, err
+		// Get the names of the ShardGroups that the engine uses directly
+		// before Delete. Delete removes them from the engine, and they are
+		// needed afterwards to expose the head lvols again.
+		localShardGroupNames := getLocalShardGroupNames(e)
+		deleteErr := e.Delete(spdkClient, s.portAllocator)
+
+		// Expose the head lvol of each ShardGroup that Delete removed.
+		// Delete removes a ShardGroup only after the raid bdev is gone.
+		// A ShardGroup it did not remove stays unexposed until the next
+		// EngineDelete.
+		remainingShardGroupNames := getLocalShardGroupNames(e)
+		removedShardGroupNames := slices.DeleteFunc(localShardGroupNames, func(name string) bool {
+			return slices.Contains(remainingShardGroupNames, name)
+		})
+		s.startExposeLocalShardGroups(spdkClient, removedShardGroupNames)
+
+		if deleteErr != nil {
+			return nil, deleteErr
 		}
 	}
 
