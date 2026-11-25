@@ -46,6 +46,19 @@ var backupEnvAllowlist = map[string]struct{}{
 	btypes.HTTPSProxy: {},
 	btypes.HTTPProxy:  {},
 	btypes.NOProxy:    {},
+
+	// Client-side backup encryption. These are request-scoped: they are accepted here but
+	// never exported into the process environment (see requestScopedBackupEnv).
+	btypes.BackupEncryptionSecret: {},
+	btypes.BackupEncryptionKey:    {},
+}
+
+// requestScopedBackupEnv lists allowed keys that are forwarded only inside the credential
+// map of the request that carried them. Exporting them with os.Setenv would let a key leak
+// into a concurrent or later request for a different volume.
+var requestScopedBackupEnv = map[string]struct{}{
+	btypes.BackupEncryptionSecret: {},
+	btypes.BackupEncryptionKey:    {},
 }
 
 // isBackupEnvAllowed reports whether key is safe to propagate into the
