@@ -456,7 +456,7 @@ github.com/longhorn/go-iscsi-helper/iscsidev
 github.com/longhorn/go-iscsi-helper/longhorndev
 github.com/longhorn/go-iscsi-helper/types
 github.com/longhorn/go-iscsi-helper/util
-# github.com/longhorn/go-lvm-helper v0.0.0 => github.com/bachmanity1/go-lvm-helper v0.0.0-20261118034403-30d67d93b513
+# github.com/longhorn/go-lvm-helper v0.0.0 => github.com/bachmanity1/go-lvm-helper v0.0.0-20261127085054-efabef3b0085
 ## explicit; go 1.26.0
 github.com/longhorn/go-lvm-helper/pkg/lvm
 # github.com/longhorn/go-spdk-helper v0.14.1-0.20261117055102-2128d458b38c
@@ -500,7 +500,7 @@ github.com/longhorn/longhorn-spdk-engine/pkg/util/broadcaster
 github.com/longhorn/sparse-tools/sparse
 github.com/longhorn/sparse-tools/types
 github.com/longhorn/sparse-tools/util
-# github.com/longhorn/types v0.0.0-20261030035820-c6ac902022cf
+# github.com/longhorn/types v0.0.0-20261127075756-0709e8b22887
 ## explicit; go 1.26.0
 github.com/longhorn/types/pkg/generated/enginerpc
 github.com/longhorn/types/pkg/generated/imrpc
@@ -1069,4 +1069,4 @@ sigs.k8s.io/structured-merge-diff/v6/value
 # sigs.k8s.io/yaml v1.6.0
 ## explicit; go 1.22
 sigs.k8s.io/yaml
-# github.com/longhorn/go-lvm-helper => github.com/bachmanity1/go-lvm-helper v0.0.0-20261118034403-30d67d93b513
+# github.com/longhorn/go-lvm-helper => github.com/bachmanity1/go-lvm-helper v0.0.0-20261127085054-efabef3b0085

@@ -11,7 +11,7 @@ require (
 	github.com/longhorn/go-spdk-helper v0.14.1-0.20261117055102-2128d458b38c
 	github.com/longhorn/longhorn-engine v1.14.0-dev-20261116.0.20261126021152-abb9f588a936
 	github.com/longhorn/longhorn-spdk-engine v1.14.0-dev-20261116.0.20261126025430-6866938be969
-	github.com/longhorn/types v0.0.0-20261030035820-c6ac902022cf
+	github.com/longhorn/types v0.0.0-20261127075756-0709e8b22887
 	github.com/sirupsen/logrus v1.10.2
 	github.com/urfave/cli/v3 v3.14.0
 	golang.org/x/sync v0.25.0
@@ -139,4 +139,4 @@ require (
 	sigs.k8s.io/yaml v1.6.0 // indirect
 )
 
-replace github.com/longhorn/go-lvm-helper => github.com/bachmanity1/go-lvm-helper v0.0.0-20261118034403-30d67d93b513
+replace github.com/longhorn/go-lvm-helper => github.com/bachmanity1/go-lvm-helper v0.0.0-20261127085054-efabef3b0085
