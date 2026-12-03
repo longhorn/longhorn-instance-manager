@@ -15,12 +15,12 @@ Options:
         --spdk-iobuf-large-pool-size  SPDK iobuf large_pool_count (0 = SPDK default)
         --spdk-iobuf-small-pool-size  SPDK iobuf small_pool_count (0 = SPDK default)
         --spdk-no-hugepage     Disable SPDK hugepage usage
+    -l, --spdk-log             SPDK log level
+    -h, --help                 Show this help message and exit
 
 Environment:
     SPDK_STARTUP_CONFIG        spdk_tgt --json startup config rendered by longhorn-manager; when
                                set, the --spdk-iobuf-*-pool-size flags are ignored.
-    -l, --spdk-log             SPDK log level
-    -h, --help                 Show this help message and exit
 EOF
     exit 0
 }
