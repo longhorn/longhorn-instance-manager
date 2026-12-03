@@ -60,8 +60,8 @@ type Server struct {
 	ops                map[rpc.DiskType]DiskOps
 }
 
-func NewServer(ctx context.Context, spdkEnabled bool, spdkServiceAddress string, tlsConfig *tls.Config, localDataEngineEnabled bool) (srv *Server, err error) {
-	var spdkClient *spdkclient.SPDKClient
+func NewServer(ctx context.Context, spdkTgtEnabled bool, spdkServiceAddress string, tlsConfig *tls.Config, localDataEngineEnabled bool) (srv *Server, err error) {
+	var blockDiskOps DiskOps = NoSPDKTargetBlockDiskOps{}
 
 	if spdkTgtEnabled {
 		logrus.Info("Disk Server: Creating SPDK client since SPDK is enabled")
@@ -70,6 +70,7 @@ func NewServer(ctx context.Context, spdkEnabled bool, spdkServiceAddress string,
 			return nil, fmt.Errorf("spdk_tgt is not ready in %v", spdkTgtReadinessProbeTimeout)
 		}
 
+		var spdkClient *spdkclient.SPDKClient
 		if tlsConfig != nil {
 			spdkClient, err = spdkclient.NewSPDKClientWithTLSConfig(spdkServiceAddress, tlsConfig)
 		} else {
@@ -78,13 +79,14 @@ func NewServer(ctx context.Context, spdkEnabled bool, spdkServiceAddress string,
 		if err != nil {
 			return nil, grpcstatus.Error(grpccodes.Internal, errors.Wrapf(err, "failed to create SPDK client").Error())
 		}
+		blockDiskOps = BlockDiskOps{
+			spdkClient: spdkClient,
+		}
 	}
 
 	ops := map[rpc.DiskType]DiskOps{
 		rpc.DiskType_filesystem: FilesystemDiskOps{},
-		rpc.DiskType_block: BlockDiskOps{
-			spdkClient: spdkClient,
-		},
+		rpc.DiskType_block:      blockDiskOps,
 	}
 	// Only the local data engine instance manager serves LVM disks, like the
 	// instance server only serves local instances behind the same flag. The
