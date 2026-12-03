@@ -247,13 +247,17 @@ fi
 
 # Startup-only SPDK options reach spdk_tgt through a --json config. longhorn-manager
 # renders it (deprecated iobuf flags folded in) into SPDK_STARTUP_CONFIG; the poll groups
-# mask derived above is added unless the config sets nvmf_set_config itself. Without the
+# mask derived above is added unless the config sets poll_groups_mask itself. Without the
 # env var the legacy iobuf flags above their SPDK default (large 1024, small 8192) and the
 # poller cpumask still produce a config; with neither nothing is generated.
 if [ "$enable_spdk" -eq 1 ] && [ -n "${SPDK_STARTUP_CONFIG:-}" ]; then
     printf '%s\n' "${SPDK_STARTUP_CONFIG}" > /tmp/spdk-startup.json
-    if [ -n "$spdk_poller_cpumask" ] && ! jq -e '[.subsystems[].config[].method] | index("nvmf_set_config")' /tmp/spdk-startup.json >/dev/null 2>&1; then
-        jq --arg mask "$spdk_poller_cpumask" '.subsystems += [{"subsystem": "nvmf", "config": [{"method": "nvmf_set_config", "params": {"poll_groups_mask": $mask}}]}]' /tmp/spdk-startup.json > /tmp/spdk-startup.json.new \
+    if [ -n "$spdk_poller_cpumask" ]; then
+        jq --arg mask "$spdk_poller_cpumask" '
+            if any(.subsystems[].config[]; .method == "nvmf_set_config")
+            then (.subsystems[].config[] | select(.method == "nvmf_set_config") | .params) |= {"poll_groups_mask": $mask} + .
+            else .subsystems += [{"subsystem": "nvmf", "config": [{"method": "nvmf_set_config", "params": {"poll_groups_mask": $mask}}]}]
+            end' /tmp/spdk-startup.json > /tmp/spdk-startup.json.new \
             && mv /tmp/spdk-startup.json.new /tmp/spdk-startup.json
     fi
     echo "Using SPDK startup config from SPDK_STARTUP_CONFIG at /tmp/spdk-startup.json:"
