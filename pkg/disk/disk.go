@@ -63,7 +63,7 @@ type Server struct {
 func NewServer(ctx context.Context, spdkEnabled bool, spdkServiceAddress string, tlsConfig *tls.Config, localDataEngineEnabled bool) (srv *Server, err error) {
 	var spdkClient *spdkclient.SPDKClient
 
-	if spdkEnabled {
+	if spdkTgtEnabled {
 		logrus.Info("Disk Server: Creating SPDK client since SPDK is enabled")
 
 		if !util.IsSPDKTgtReady(spdkTgtReadinessProbeTimeout) {

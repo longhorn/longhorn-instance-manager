@@ -79,6 +79,10 @@ func StartCmd() *cli.Command {
 				Usage: "enable SPDK support",
 			},
 			&cli.BoolFlag{
+				Name:  "spdk-initiator-only",
+				Usage: "run as an initiator-only instance manager, which connects engine frontends to engines on other nodes from the host network namespace",
+			},
+			&cli.BoolFlag{
 				Name:  "local-data-engine-enabled",
 				Usage: "enable the LVM-backed local data engine",
 			},
@@ -159,6 +163,7 @@ func start(c *cli.Command) (err error) {
 	processPortRange := c.String("port-range")
 	spdkPortRange := c.String("spdk-port-range")
 	spdkEnabled := c.Bool("spdk-enabled")
+	spdkInitiatorOnly := c.Bool("spdk-initiator-only")
 	localDataEngineEnabled := c.Bool("local-data-engine-enabled")
 
 	defer func() {
@@ -276,7 +281,7 @@ func start(c *cli.Command) (err error) {
 
 	// Start spdk server
 	if spdkEnabled {
-		spdkGRPCServer, spdkGRPCListener, err := setupSPDKGRPCServer(ctx, spdkPortRange, ipFamily, addresses[types.SpdkGrpcService], serverTLSConfig, clientTLSConfig)
+		spdkGRPCServer, spdkGRPCListener, err := setupSPDKGRPCServer(ctx, spdkPortRange, ipFamily, addresses[types.SpdkGrpcService], spdkInitiatorOnly, serverTLSConfig, clientTLSConfig)
 		if err != nil {
 			logrus.WithError(err).Errorf("Failed to set up %s", types.SpdkGrpcService)
 			return err
@@ -415,13 +420,17 @@ func setupDiskGRPCServer(ctx context.Context, listen, spdkServiceAddress string,
 	return grpcServer, rpcListener, nil
 }
 
-func setupSPDKGRPCServer(ctx context.Context, portRange string, ipFamily commonnet.IPFamily, listen string, serverTLSConfig, clientTLSConfig *tls.Config) (*grpc.Server, net.Listener, error) {
+func setupSPDKGRPCServer(ctx context.Context, portRange string, ipFamily commonnet.IPFamily, listen string, initiatorOnly bool, serverTLSConfig, clientTLSConfig *tls.Config) (*grpc.Server, net.Listener, error) {
 	portStart, portEnd, err := util.ParsePortRange(portRange)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	srv, err := spdk.NewServer(ctx, portStart, portEnd, ipFamily, spdk.NewServiceClientFactory(clientTLSConfig))
+	var opts []spdk.ServerOption
+	if initiatorOnly {
+		opts = append(opts, spdk.WithInitiatorOnly())
+	}
+	srv, err := spdk.NewServer(ctx, portStart, portEnd, ipFamily, spdk.NewServiceClientFactory(clientTLSConfig), opts...)
 	if err != nil {
 		return nil, nil, err
 	}
