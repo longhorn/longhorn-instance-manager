@@ -14,8 +14,9 @@ import (
 	lhtypes "github.com/longhorn/go-common-libs/types"
 )
 
-// Executor terminates the complete LVM process group on timeout so a
-// timed-out command cannot keep a volume-group lock after the caller returns.
+// Executor terminates the complete LVM process group on timeout, SIGTERM
+// first, so a timed-out command cannot keep a volume-group lock after the
+// caller returns and is never killed between a dm suspend and resume.
 type Executor struct{}
 
 func NewExecutor() *Executor {
@@ -49,8 +50,14 @@ func (e *Executor) execute(envs []string, binary string, args []string, stdinStr
 		if cmd.Process == nil {
 			return nil
 		}
-		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		// SIGTERM first: LVM blocks catchable signals between a dm suspend
+		// and resume, so an immediate SIGKILL could land inside that window
+		// and leave a device suspended, freezing its I/O indefinitely.
+		// SIGTERM is handled once the devices are resumed.
+		return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
 	}
+	// A process that survives SIGTERM is killed by exec after this delay.
+	cmd.WaitDelay = 30 * time.Second
 	if stdinString != "" {
 		cmd.Stdin = strings.NewReader(stdinString)
 	}
@@ -60,7 +67,7 @@ func (e *Executor) execute(envs []string, binary string, args []string, stdinStr
 	cmd.Stderr = &stderr
 	err := cmd.Run()
 	if ctx.Err() == context.DeadlineExceeded {
-		return "", errors.Errorf("timeout executing: %v %v", binary, args)
+		return "", errors.Errorf("timeout executing: %v %v, output %s, stderr %s", binary, args, output.String(), stderr.String())
 	}
 	if err != nil {
 		return output.String(), errors.Wrapf(err, "failed to execute: %v %v, output %s, stderr %s", binary, args, output.String(), stderr.String())

@@ -2,6 +2,7 @@ package lvm
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"strings"
 
@@ -66,12 +67,21 @@ func (ops Instance) notifyChanged() {
 }
 
 func (ops Instance) Create(req *rpc.InstanceCreateRequest) (*rpc.InstanceResponse, error) {
+	lvmOperationLock.Lock()
+	defer lvmOperationLock.Unlock()
+
+	if req.Spec == nil {
+		return nil, grpcstatus.Error(grpccodes.InvalidArgument, "an instance specification is required")
+	}
 	spec := req.Spec.LocalInstanceSpec
 
 	switch req.Spec.Type {
 	case InstanceTypeReplica:
 		if spec == nil || spec.DiskName == "" || spec.DiskUuid == "" || spec.Size == 0 {
 			return nil, grpcstatus.Error(grpccodes.InvalidArgument, "disk name, disk UUID and size are required for local data engine replica creation")
+		}
+		if spec.Size > math.MaxInt64 {
+			return nil, grpcstatus.Errorf(grpccodes.InvalidArgument, "invalid local replica size %v", spec.Size)
 		}
 		mode, err := normalizeProvisioningMode(spec.ProvisioningMode)
 		if err != nil {
@@ -124,15 +134,14 @@ func (ops Instance) replicaCreate(name, diskUUID string, size int64, mode string
 			if err := validateThinPool(pool); err != nil {
 				return nil, grpcstatus.Error(grpccodes.FailedPrecondition, err.Error())
 			}
-			// LVM does not support --setautoactivation for thin volumes.
 			args = append(args, "-V", fmt.Sprintf("%vb", size), "-T", vgName+"/"+ThinPoolName)
 		} else {
 			if pool != nil {
 				return nil, grpcstatus.Errorf(grpccodes.FailedPrecondition, "volume group %v carries the thin pool %v; a thick replica needs a thick disk", vgName, ThinPoolName)
 			}
-			// Keep host boot-time autoactivation away from thick Longhorn LVs:
-			// detached replicas must not appear running after a node reboot.
-			args = append(args, "--setautoactivation", "n", "-L", fmt.Sprintf("%vb", size), vgName)
+			// Host boot-time autoactivation is disabled at the volume group
+			// level (see createVolumeGroup), so no per-LV flag is needed here.
+			args = append(args, "-L", fmt.Sprintf("%vb", size), vgName)
 		}
 		if _, err := ops.executor.Execute(nil, "lvcreate",
 			CommandArgs(args...), lhtypes.ExecuteDefaultTimeout); err != nil {
@@ -223,6 +232,9 @@ func (ops Instance) engineCreate(name, replicaName string) (*rpc.InstanceRespons
 }
 
 func (ops Instance) Delete(req *rpc.InstanceDeleteRequest) (*rpc.InstanceResponse, error) {
+	lvmOperationLock.Lock()
+	defer lvmOperationLock.Unlock()
+
 	// Replica instance: the LV itself.
 	lv, err := ops.findLV(req.Name)
 	if err != nil {
@@ -255,6 +267,13 @@ func (ops Instance) Delete(req *rpc.InstanceDeleteRequest) (*rpc.InstanceRespons
 				return nil, grpcstatus.Error(grpccodes.Internal, err.Error())
 			}
 		} else {
+			// Detach stops the engine first; a replica that still carries an
+			// engine attachment would silently drop the engine from Get and
+			// List while its tag survives on the inactive LV, only to come
+			// back on the next instance manager start.
+			if engineName := localLVEngineName(lv); engineName != "" {
+				return nil, grpcstatus.Errorf(grpccodes.FailedPrecondition, "cannot stop local replica %v while engine %v is attached to it", req.Name, engineName)
+			}
 			// Deactivate only; the data is preserved for the next attach.
 			if _, err := ops.executor.Execute(nil, "lvchange", CommandArgs("-an", lv.VGName+"/"+lv.Name), lhtypes.ExecuteDefaultTimeout); err != nil {
 				remaining, inspectErr := ops.getLV(lv.VGName, lv.Name)
@@ -296,7 +315,11 @@ func (ops Instance) Delete(req *rpc.InstanceDeleteRequest) (*rpc.InstanceRespons
 		return localEngineInstanceResponse(req.Name, InstanceStateStopped, ""), nil
 	}
 
-	// Nothing found: the instance is already gone.
+	// Nothing found: the instance is already gone. Answer with the type the
+	// request named.
+	if req.Type == InstanceTypeEngine {
+		return localEngineInstanceResponse(req.Name, InstanceStateStopped, ""), nil
+	}
 	return localReplicaInstanceResponse(req.Name, InstanceStateStopped), nil
 }
 
@@ -338,6 +361,9 @@ func (ops Instance) List(instances map[string]*rpc.InstanceResponse) error {
 }
 
 func (ops Instance) Replace(req *rpc.InstanceReplaceRequest) (*rpc.InstanceResponse, error) {
+	lvmOperationLock.Lock()
+	defer lvmOperationLock.Unlock()
+
 	if req.Spec == nil || req.Spec.Type != InstanceTypeReplica || req.Spec.LocalInstanceSpec == nil {
 		return nil, grpcstatus.Error(grpccodes.InvalidArgument, "a local replica specification is required for local data engine instance replacement")
 	}
@@ -345,11 +371,18 @@ func (ops Instance) Replace(req *rpc.InstanceReplaceRequest) (*rpc.InstanceRespo
 	if req.Spec.Name == "" || spec.DiskName == "" || spec.DiskUuid == "" || spec.Size == 0 {
 		return nil, grpcstatus.Error(grpccodes.InvalidArgument, "name, disk name, disk UUID and size are required for local data engine replica expansion")
 	}
+	if spec.Size > math.MaxInt64 {
+		return nil, grpcstatus.Errorf(grpccodes.InvalidArgument, "invalid local replica size %v", spec.Size)
+	}
 
-	vgName, err := VGNameForDiskUUID(ops.executor, spec.DiskUuid)
+	vg, err := getVGByUUID(ops.executor, spec.DiskUuid)
 	if err != nil {
 		return nil, grpcstatus.Error(grpccodes.Internal, err.Error())
 	}
+	if vg == nil {
+		return nil, grpcstatus.Errorf(grpccodes.Internal, "cannot find volume group %v", spec.DiskUuid)
+	}
+	vgName := vg.Name
 
 	lv, err := ops.findLV(req.Spec.Name)
 	if err != nil {
@@ -361,7 +394,14 @@ func (ops Instance) Replace(req *rpc.InstanceReplaceRequest) (*rpc.InstanceRespo
 	if lv.VGName != vgName {
 		return nil, grpcstatus.Errorf(grpccodes.FailedPrecondition, "logical volume %v belongs to volume group %v, not %v", lv.Name, lv.VGName, vgName)
 	}
+	// lvcreate and lvextend round sizes up to whole extents, so the LV may
+	// be larger than the size it was created with. Compare the target
+	// rounded the same way, or retrying an expansion idempotently would be
+	// rejected as a shrink.
 	targetSize := int64(spec.Size)
+	if vg.ExtentSize > 0 && targetSize%vg.ExtentSize != 0 {
+		targetSize += vg.ExtentSize - targetSize%vg.ExtentSize
+	}
 	if targetSize < lv.Size {
 		return nil, grpcstatus.Errorf(grpccodes.InvalidArgument, "cannot shrink logical volume %v/%v from %v to %v bytes", vgName, lv.Name, lv.Size, targetSize)
 	}
@@ -423,9 +463,9 @@ func activateLogicalVolume(executor lhexec.ExecuteInterface, vgName, lvName stri
 }
 
 // ActivateAttachedLogicalVolumes activates every replica LV that still
-// carries an engine attachment tag. Thick LVs are created with host
-// autoactivation off, so after a node reboot the LV of a volume that was
-// attached is inactive and would drop out of InstanceList; the manager would
+// carries an engine attachment tag. Longhorn volume groups are created with
+// host autoactivation off, so after a node reboot every LV of a volume that
+// was attached is inactive and would drop out of InstanceList; the manager would
 // then mark the engine and replica as errored with no path back short of a
 // detach. Run before the gRPC servers serve, so the manager never sees an
 // instance manager that is running while the LV it needs is inactive.
