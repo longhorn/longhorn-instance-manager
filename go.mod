@@ -9,7 +9,7 @@ require (
 	github.com/longhorn/go-common-libs v0.0.0-20261114062950-d3ec8b4403d1
 	github.com/longhorn/go-spdk-helper v0.14.1-0.20261117055102-2128d458b38c
 	github.com/longhorn/longhorn-engine v1.14.0-dev-20260823.0.20261126030507-a848df9264c9
-	github.com/longhorn/longhorn-spdk-engine v1.14.0-dev-20260823.0.20261126024941-4bf47ed7f690
+	github.com/longhorn/longhorn-spdk-engine v1.14.0-dev-20260823.0.20261207075832-21d69f5617d7
 	github.com/longhorn/types v0.0.0-20261030035820-c6ac902022cf
 	github.com/sirupsen/logrus v1.10.2
 	github.com/urfave/cli/v3 v3.14.0
