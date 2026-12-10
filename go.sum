@@ -189,8 +189,8 @@ github.com/longhorn/go-iscsi-helper v0.0.0-20261111091915-a9bc4284e8cf h1:yc32uQ
 github.com/longhorn/go-iscsi-helper v0.0.0-20261111091915-a9bc4284e8cf/go.mod h1:3BEiRrrNXUWmHxuiw+ZPkDFja5OVBm1n8BYidb2hQYs=
 github.com/longhorn/go-spdk-helper v0.14.1-0.20261117055102-2128d458b38c h1:GjnVAY4Lop/xiVwx8GWJj0q1WvnWW41yy8uwk5Uw4pE=
 github.com/longhorn/go-spdk-helper v0.14.1-0.20261117055102-2128d458b38c/go.mod h1:ylU9MDQ8ELBH5SoVxSx7qj11GQ7pUmnHs0fKnm9Rnd0=
-github.com/longhorn/longhorn-engine v1.14.0-dev-20260823.0.20261126030507-a848df9264c9 h1:fD4RNFHEugqNZgL0KmKk+wYyXFgkoqf3V519EbrpRK4=
-github.com/longhorn/longhorn-engine v1.14.0-dev-20260823.0.20261126030507-a848df9264c9/go.mod h1:SgbsvtcCOd7xQbL0PQdxWIvX8j5aUBgyCDjT3PDtisk=
+github.com/longhorn/longhorn-engine v1.14.0-dev-20260823.0.20261209125951-8119cd0c4beb h1:Rt9hHVzvXAuPDzBB4GdGXn1Oo0Tt1hAvAXx/mtwnVOg=
+github.com/longhorn/longhorn-engine v1.14.0-dev-20260823.0.20261209125951-8119cd0c4beb/go.mod h1:8T2Nlh4oHG5bePMrDqBftSHuxc43ei4Vjg5G32+RVL8=
 github.com/longhorn/longhorn-spdk-engine v1.14.0-dev-20260823.0.20261207075832-21d69f5617d7 h1:5V9MvryHSQvjYUJcWEsRqz/2J5TA3FPjBTRFCGYEwG4=
 github.com/longhorn/longhorn-spdk-engine v1.14.0-dev-20260823.0.20261207075832-21d69f5617d7/go.mod h1:ELTd+wflOmOZrhz1EF19eF1m/Y+15OVbSNxizvmu0HU=
 github.com/longhorn/sparse-tools v0.0.0-20261022004111-a7caacc40965 h1:082mjqY6STBnO4SEN7DBG+NubfUeyMlgwEQhOxC6T1o=
