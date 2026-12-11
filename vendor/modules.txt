@@ -481,7 +481,7 @@ github.com/longhorn/longhorn-engine/pkg/sync
 github.com/longhorn/longhorn-engine/pkg/types
 github.com/longhorn/longhorn-engine/pkg/util
 github.com/longhorn/longhorn-engine/pkg/util/disk
-# github.com/longhorn/longhorn-spdk-engine v1.14.0-dev-20261129.0.20261207074109-99bb18ab38e7
+# github.com/longhorn/longhorn-spdk-engine v1.14.0-dev-20261129.0.20261207074109-99bb18ab38e7 => github.com/COLDTURNIP/longhorn-spdk-engine v0.0.0-20261207092440-361b5e7d316c
 ## explicit; go 1.26.0
 github.com/longhorn/longhorn-spdk-engine/pkg/api
 github.com/longhorn/longhorn-spdk-engine/pkg/client
@@ -1069,3 +1069,4 @@ sigs.k8s.io/structured-merge-diff/v6/value
 # sigs.k8s.io/yaml v1.6.0
 ## explicit; go 1.22
 sigs.k8s.io/yaml
+# github.com/longhorn/longhorn-spdk-engine => github.com/COLDTURNIP/longhorn-spdk-engine v0.0.0-20261207092440-361b5e7d316c
