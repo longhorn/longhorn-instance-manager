@@ -272,7 +272,10 @@ Before sending a PR run at least: the build, `go vet` on touched packages,
   `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `chore`, `vendor`,
   `build`, `ci`, `revert`, `BREAKING`. Example:
   `fix(process): release the port when the process fails to start`
-- Reference the issue in the commit body, such as `longhorn/longhorn#1234`.
+- Reference the issue in the commit body as `longhorn/longhorn-1234`. Do not
+  write `longhorn/longhorn#1234`, `#1234`, or an issue or PR URL in a commit
+  message: GitHub adds an entry to the timeline of the issue or PR for each
+  push or rebase of the commit. The PR description keeps the `#` form.
 - Sign off commits (`git commit -s`), following the existing history. PRs are
   merged by rebase, so every commit in the PR must be a valid, self-contained
   Conventional Commit.
