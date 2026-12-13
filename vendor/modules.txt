@@ -459,7 +459,7 @@ github.com/longhorn/go-iscsi-helper/util
 # github.com/longhorn/go-lvm-helper v0.0.0-20261204033518-c792a83b43bd
 ## explicit; go 1.26.0
 github.com/longhorn/go-lvm-helper/pkg/lvm
-# github.com/longhorn/go-spdk-helper v0.14.1-0.20261117055102-2128d458b38c
+# github.com/longhorn/go-spdk-helper v0.16.0
 ## explicit; go 1.26.0
 github.com/longhorn/go-spdk-helper/pkg/initiator
 github.com/longhorn/go-spdk-helper/pkg/jsonrpc
