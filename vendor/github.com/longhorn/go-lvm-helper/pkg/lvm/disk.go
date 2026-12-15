@@ -2,6 +2,7 @@ package lvm
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -106,6 +107,7 @@ type Disk struct {
 	executor       lhexec.ExecuteInterface
 	metricsSampler *KernelBlockMetricsSampler
 	deviceNumbers  deviceNumbersFunc
+	readDeviceHead headReaderFunc
 }
 
 func NewDisk() Disk {
@@ -113,6 +115,7 @@ func NewDisk() Disk {
 		executor:       NewExecutor(),
 		metricsSampler: NewKernelBlockMetricsSampler(),
 		deviceNumbers:  lookupDeviceNumbers,
+		readDeviceHead: readDeviceStart,
 	}
 }
 
@@ -137,6 +140,28 @@ func lookupDeviceNumbers(devPath string) (int64, int64, bool, error) {
 		return 0, 0, false, nil
 	}
 	return int64(unix.Major(uint64(stat.Rdev))), int64(unix.Minor(uint64(stat.Rdev))), true, nil
+}
+
+// headReaderFunc reads up to n bytes from the start of a device. A device
+// shorter than n yields what it holds.
+type headReaderFunc func(devPath string, n int) ([]byte, error)
+
+func readDeviceStart(devPath string, n int) ([]byte, error) {
+	device, err := os.Open(devPath)
+	if err != nil {
+		return nil, errors.Wrapf(err, "failed to open device %v", devPath)
+	}
+	defer func() {
+		if closeErr := device.Close(); closeErr != nil {
+			logrus.WithError(closeErr).Warnf("Failed to close device %v", devPath)
+		}
+	}()
+	head := make([]byte, n)
+	read, err := io.ReadFull(device, head)
+	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
+		return nil, errors.Wrapf(err, "failed to read the start of device %v", devPath)
+	}
+	return head[:read], nil
 }
 
 // InitializeDevicesFile creates the devices file when it does not already exist.
@@ -1130,8 +1155,23 @@ func (ops Disk) verifyDeviceEmpty(devPath string) error {
 	if strings.TrimSpace(output) != "" {
 		return errors.Errorf("device %v has an existing filesystem or partition table", devPath)
 	}
+
+	// An SPDK blobstore carries no signature wipefs recognizes, so a live v2
+	// disk looks empty to it. Its super block starts the device with this
+	// magic.
+	head, err := ops.readDeviceHead(devPath, len(spdkBlobstoreSignature))
+	if err != nil {
+		return err
+	}
+	if string(head) == spdkBlobstoreSignature {
+		return errors.Errorf("device %v holds an SPDK blobstore", devPath)
+	}
 	return nil
 }
+
+// spdkBlobstoreSignature is SPDK_BS_SUPER_BLOCK_SIG, the signature an SPDK
+// blobstore super block starts its device with.
+const spdkBlobstoreSignature = "SPDKBLOB"
 
 type lvmPV struct {
 	Path   string

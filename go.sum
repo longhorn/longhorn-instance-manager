@@ -187,8 +187,8 @@ github.com/longhorn/go-common-libs v0.0.0-20261114062950-d3ec8b4403d1 h1:NfKFCNF
 github.com/longhorn/go-common-libs v0.0.0-20261114062950-d3ec8b4403d1/go.mod h1:Jfdw0VI/E9V3O2OwZ/IE2BPOLpkvANi9oz+VSMTyv60=
 github.com/longhorn/go-iscsi-helper v0.0.0-20261111091915-a9bc4284e8cf h1:yc32uQG2aLr/SVlPwlCAcMG9BX3SHvGVYooUak5cIQ0=
 github.com/longhorn/go-iscsi-helper v0.0.0-20261111091915-a9bc4284e8cf/go.mod h1:3BEiRrrNXUWmHxuiw+ZPkDFja5OVBm1n8BYidb2hQYs=
-github.com/longhorn/go-lvm-helper v0.0.0-20261204033518-c792a83b43bd h1:NBpo6V9cR89C1o/EdEahw56Hufehi98jIV3+OAhXvp4=
-github.com/longhorn/go-lvm-helper v0.0.0-20261204033518-c792a83b43bd/go.mod h1:57tvos51WRWOL/PcYN6dJlxRdMvzjDORlBc9TNR5iME=
+github.com/longhorn/go-lvm-helper v0.0.0-20261215060225-a03cf0a8534d h1:WOLctb2RfgviPHiI2VRYBnIeRyfWe9l7RUAB5gel8R8=
+github.com/longhorn/go-lvm-helper v0.0.0-20261215060225-a03cf0a8534d/go.mod h1:57tvos51WRWOL/PcYN6dJlxRdMvzjDORlBc9TNR5iME=
 github.com/longhorn/go-spdk-helper v0.16.0 h1:hWlN27bqWHFlNbdqEHrb3ELgQsgTnHxZsYyo4ClroWw=
 github.com/longhorn/go-spdk-helper v0.16.0/go.mod h1:HQPpkGqM+akYI8z7GNRBgrNwVVwrRx9xnuF12p4Uw9I=
 github.com/longhorn/longhorn-engine v1.14.0-dev-20261129 h1:rX6VKIt2vB5XgnAWSgIe5lkRWMpttYQrL4sCJAQIGTs=
