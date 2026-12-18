@@ -72,6 +72,10 @@ github.com/beorn7/perks v1.0.1/go.mod h1:G2ZrVWU2WbWT9wwq4/hrbKbnv/1ERSJQ0ibhJ6r
 github.com/bits-and-blooms/bitset v1.12.0/go.mod h1:7hO7Gc7Pp1vODcmWvKMRA9BNmbv6a/7QIWpPxHddWR8=
 github.com/bits-and-blooms/bitset v1.16.0 h1:G3lirLlhFTcW/7ym/SLtYYLHQS0hBOcC8fPNJxbTYm4=
 github.com/bits-and-blooms/bitset v1.16.0/go.mod h1:7hO7Gc7Pp1vODcmWvKMRA9BNmbv6a/7QIWpPxHddWR8=
+github.com/c3y1huang/go-spdk-helper v0.0.0-20261218054008-e899cf7a66bb h1:aa2uNfCI+0RkgP+XANLQwqOw6f8TkjmlIjP8964gi/A=
+github.com/c3y1huang/go-spdk-helper v0.0.0-20261218054008-e899cf7a66bb/go.mod h1:l791rwWmTVcn50DDCNdXPaUp/Lo/6cMni1yc4W67QA0=
+github.com/c3y1huang/longhorn-spdk-engine v0.0.0-20261218055544-55a7cb2ccb72 h1:CkSmsXS9wd9sU8k7lN5j4/H2f134BEdEAMtuzSZPqk8=
+github.com/c3y1huang/longhorn-spdk-engine v0.0.0-20261218055544-55a7cb2ccb72/go.mod h1:SDCRGmsnCL5ZHL4Ub4VcjV/LBc6WWmKAszI4cTqR2Gw=
 github.com/c9s/goprocinfo v0.0.0-20210130143923-c95fcf8c64a8 h1:SjZ2GvvOononHOpK84APFuMvxqsk3tEIaKH/z4Rpu3g=
 github.com/c9s/goprocinfo v0.0.0-20210130143923-c95fcf8c64a8/go.mod h1:uEyr4WpAH4hio6LFriaPkL938XnrvLpNPmQHBdrmbIE=
 github.com/cespare/xxhash/v2 v2.3.0 h1:UL815xU9SqsFlibzuggzjXhog7bL6oX9BbNZnL2UFvs=
@@ -189,12 +193,8 @@ github.com/longhorn/go-iscsi-helper v0.0.0-20261111091915-a9bc4284e8cf h1:yc32uQ
 github.com/longhorn/go-iscsi-helper v0.0.0-20261111091915-a9bc4284e8cf/go.mod h1:3BEiRrrNXUWmHxuiw+ZPkDFja5OVBm1n8BYidb2hQYs=
 github.com/longhorn/go-lvm-helper v0.0.0-20261215060225-a03cf0a8534d h1:WOLctb2RfgviPHiI2VRYBnIeRyfWe9l7RUAB5gel8R8=
 github.com/longhorn/go-lvm-helper v0.0.0-20261215060225-a03cf0a8534d/go.mod h1:57tvos51WRWOL/PcYN6dJlxRdMvzjDORlBc9TNR5iME=
-github.com/longhorn/go-spdk-helper v0.16.0 h1:hWlN27bqWHFlNbdqEHrb3ELgQsgTnHxZsYyo4ClroWw=
-github.com/longhorn/go-spdk-helper v0.16.0/go.mod h1:HQPpkGqM+akYI8z7GNRBgrNwVVwrRx9xnuF12p4Uw9I=
 github.com/longhorn/longhorn-engine v1.14.0-dev-20261129 h1:rX6VKIt2vB5XgnAWSgIe5lkRWMpttYQrL4sCJAQIGTs=
 github.com/longhorn/longhorn-engine v1.14.0-dev-20261129/go.mod h1:XvbspDYnqZuglGvSR9VozzjqYSlD3wcUBI9z92QQze8=
-github.com/longhorn/longhorn-spdk-engine v1.14.0-dev-20261129.0.20261207074109-99bb18ab38e7 h1:TZry5L6YAWbX4bSNd7g/+wPQfP78z27e9VbiMCYGKqQ=
-github.com/longhorn/longhorn-spdk-engine v1.14.0-dev-20261129.0.20261207074109-99bb18ab38e7/go.mod h1:y/9qaFmrG03LV63Vy74G1Zd0+AyJZI9MxjI0OfybUtw=
 github.com/longhorn/sparse-tools v0.0.0-20261022004111-a7caacc40965 h1:082mjqY6STBnO4SEN7DBG+NubfUeyMlgwEQhOxC6T1o=
 github.com/longhorn/sparse-tools v0.0.0-20261022004111-a7caacc40965/go.mod h1:d8l9nyC8No3PIfYHwZunnBj88y5M4sDM+h6uZyTtaNk=
 github.com/longhorn/types v0.0.0-20261204020559-88ed1dde3045 h1:9Dm3Lj+ZQFcBUiFBSKRFZAXejSSSlSoa1Fz3206ydFs=
@@ -314,8 +314,8 @@ golang.org/x/sys v0.0.0-20190916202348-b4ddaad3f8a3/go.mod h1:h1NjWce9XRLGQEsW7w
 golang.org/x/sys v0.0.0-20200930185726-fdedc70b468f/go.mod h1:h1NjWce9XRLGQEsW7wpKNCjG9DtNlClVuFLEZdDNbEs=
 golang.org/x/sys v0.0.0-20201204225414-ed752295db88/go.mod h1:h1NjWce9XRLGQEsW7wpKNCjG9DtNlClVuFLEZdDNbEs=
 golang.org/x/sys v0.1.0/go.mod h1:oPkhp1MJrh7nUepCBck5+mAzfO9JrbApNNgaTdGDITg=
-golang.org/x/sys v0.50.0 h1:dkKZEFTEKaLr1sjhs0WiKqoi8Jj5nHbS3Njmx1UoMJs=
-golang.org/x/sys v0.50.0/go.mod h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og=
+golang.org/x/sys v0.51.0 h1:GiQbI5SIsPK6ijvHbEJTccHfVpu1NeUOzk2I0ojkU/s=
+golang.org/x/sys v0.51.0/go.mod h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og=
 golang.org/x/term v0.48.0 h1:G6UU1eiSB8nl3DzeUGt7Mg+2SctI8tPS6Z5/mBt6cOk=
 golang.org/x/term v0.48.0/go.mod h1:BRDLHCZr2SUjIeBHHpRyQeC9xzSAVbzY2rvKgafnHf4=
 golang.org/x/text v0.3.0/go.mod h1:NqM8EUOU14njkJ3fqMW+pc6Ldnwhi/IjpwHt7yyuwOQ=

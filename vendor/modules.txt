@@ -459,7 +459,7 @@ github.com/longhorn/go-iscsi-helper/util
 # github.com/longhorn/go-lvm-helper v0.0.0-20261215060225-a03cf0a8534d
 ## explicit; go 1.26.0
 github.com/longhorn/go-lvm-helper/pkg/lvm
-# github.com/longhorn/go-spdk-helper v0.16.0
+# github.com/longhorn/go-spdk-helper v0.16.0 => github.com/c3y1huang/go-spdk-helper v0.0.0-20261218054008-e899cf7a66bb
 ## explicit; go 1.26.0
 github.com/longhorn/go-spdk-helper/pkg/initiator
 github.com/longhorn/go-spdk-helper/pkg/jsonrpc
@@ -481,7 +481,7 @@ github.com/longhorn/longhorn-engine/pkg/sync
 github.com/longhorn/longhorn-engine/pkg/types
 github.com/longhorn/longhorn-engine/pkg/util
 github.com/longhorn/longhorn-engine/pkg/util/disk
-# github.com/longhorn/longhorn-spdk-engine v1.14.0-dev-20261129.0.20261207074109-99bb18ab38e7
+# github.com/longhorn/longhorn-spdk-engine v1.14.0-dev-20261129.0.20261207074109-99bb18ab38e7 => github.com/c3y1huang/longhorn-spdk-engine v0.0.0-20261218055544-55a7cb2ccb72
 ## explicit; go 1.26.0
 github.com/longhorn/longhorn-spdk-engine/pkg/api
 github.com/longhorn/longhorn-spdk-engine/pkg/client
@@ -614,7 +614,7 @@ golang.org/x/oauth2/internal
 # golang.org/x/sync v0.25.0
 ## explicit; go 1.26.0
 golang.org/x/sync/errgroup
-# golang.org/x/sys v0.50.0
+# golang.org/x/sys v0.51.0
 ## explicit; go 1.26.0
 golang.org/x/sys/cpu
 golang.org/x/sys/execabs
@@ -1069,3 +1069,5 @@ sigs.k8s.io/structured-merge-diff/v6/value
 # sigs.k8s.io/yaml v1.6.0
 ## explicit; go 1.22
 sigs.k8s.io/yaml
+# github.com/longhorn/go-spdk-helper => github.com/c3y1huang/go-spdk-helper v0.0.0-20261218054008-e899cf7a66bb
+# github.com/longhorn/longhorn-spdk-engine => github.com/c3y1huang/longhorn-spdk-engine v0.0.0-20261218055544-55a7cb2ccb72
