@@ -1,5 +1,5 @@
 # Stage 1: build binary from go source code
-FROM  registry.suse.com/bci/golang:1.27@sha256:3c8345f4486082389f8ec0f7a827cf8eaf3a0f826a9590f818f898df8e432fac AS gobuilder
+FROM  registry.suse.com/bci/golang:1.27@sha256:ad10fed5242e70ffca7ef344dd57ac075634522ad729c1acb726c5a20bcff759 AS gobuilder
 
 ARG ARCH=amd64
 ARG SRC_BRANCH=master
@@ -34,7 +34,7 @@ RUN export GRPC_HEALTH_PROBE_DOWNLOAD_URL=$(wget -qO- https://api.github.com/rep
     chmod +x /usr/local/bin/grpc_health_probe
 
 # Stage 2: build binary from c source code
-FROM registry.suse.com/bci/bci-base:15.7@sha256:b2164816036d3c6529c5e15ee498144d051a9261fc3c7282226e9c290c2009fc AS cbuilder
+FROM registry.suse.com/bci/bci-base:15.7@sha256:cabd2cbf00e74f2ea9018117f328f3c884d7104900cc549965c030b62b97569a AS cbuilder
 
 ARG ARCH=amd64
 ARG SRC_BRANCH=master
@@ -90,7 +90,7 @@ RUN export REPO_OVERRIDE="" && \
     bash /usr/src/dep-versions/scripts/build-nvme-cli.sh "${REPO_OVERRIDE}" "${COMMIT_ID_OVERRIDE}"
 
 # Stage 3: copy binaries to release image
-FROM registry.suse.com/bci/bci-base:15.7@sha256:b2164816036d3c6529c5e15ee498144d051a9261fc3c7282226e9c290c2009fc AS release
+FROM registry.suse.com/bci/bci-base:15.7@sha256:cabd2cbf00e74f2ea9018117f328f3c884d7104900cc549965c030b62b97569a AS release
 
 ARG ARCH=amd64
 
