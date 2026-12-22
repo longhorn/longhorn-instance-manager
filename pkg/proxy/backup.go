@@ -55,6 +55,8 @@ func (p *Proxy) SnapshotBackup(ctx context.Context, req *rpc.EngineSnapshotBacku
 		return nil, grpcstatus.Errorf(grpccodes.InvalidArgument, "failed to get backup credential: %v", err)
 	}
 
+	credential = mergeBackupEncryptionEnvs(credential, req.Envs)
+
 	labels := getLabels(req.Labels)
 
 	ops, ok := p.ops[req.ProxyEngineRequest.DataEngine]
@@ -385,6 +387,8 @@ func (p *Proxy) BackupRestore(ctx context.Context, req *rpc.EngineBackupRestoreR
 		return nil, grpcstatus.Errorf(grpccodes.InvalidArgument, "failed to get backup credential: %v", err)
 	}
 
+	credential = mergeBackupEncryptionEnvs(credential, req.Envs)
+
 	resp = &rpc.EngineBackupRestoreProxyResponse{
 		TaskError: []byte{},
 	}
@@ -555,11 +559,34 @@ func setEnv(envs []string) error {
 		if !ok {
 			return fmt.Errorf("invalid environment entry %q: expected KEY=VALUE", env)
 		}
+		if _, scoped := requestScopedBackupEnv[key]; scoped {
+			continue
+		}
 		if err := os.Setenv(key, value); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// mergeBackupEncryptionEnvs returns a copy of credential with the request-scoped entries of
+// envs added. It works for every backup target type, including NFS, whose env-derived
+// credential is nil. envs must already have passed validateBackupEnv.
+func mergeBackupEncryptionEnvs(credential map[string]string, envs []string) map[string]string {
+	merged := make(map[string]string, len(credential)+len(requestScopedBackupEnv))
+	for k, v := range credential {
+		merged[k] = v
+	}
+	for _, env := range envs {
+		key, value, ok := strings.Cut(env, "=")
+		if !ok {
+			continue
+		}
+		if _, scoped := requestScopedBackupEnv[key]; scoped {
+			merged[key] = value
+		}
+	}
+	return merged
 }
 
 func getLabels(labels map[string]string) []string {

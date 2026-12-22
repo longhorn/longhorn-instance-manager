@@ -26,6 +26,7 @@ import (
 
 	"k8s.io/mount-utils"
 
+	commonnet "github.com/longhorn/go-common-libs/net"
 	"github.com/longhorn/go-lvm-helper/pkg/lvm"
 	engineutil "github.com/longhorn/longhorn-engine/pkg/util"
 	spdk "github.com/longhorn/longhorn-spdk-engine/pkg/spdk"
@@ -409,7 +410,7 @@ func setupSPDKGRPCServer(ctx context.Context, portRange, listen string, serverTL
 		return nil, nil, err
 	}
 
-	srv, err := spdk.NewServer(ctx, portStart, portEnd, spdk.NewServiceClientFactory(clientTLSConfig))
+	srv, err := spdk.NewServer(ctx, portStart, portEnd, commonnet.IPFamilyUnspecified, spdk.NewServiceClientFactory(clientTLSConfig))
 	if err != nil {
 		return nil, nil, err
 	}
