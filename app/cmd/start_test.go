@@ -15,6 +15,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sirupsen/logrus"
+
+	commonnet "github.com/longhorn/go-common-libs/net"
+
 	"github.com/longhorn/longhorn-instance-manager/pkg/types"
 )
 
@@ -296,7 +300,7 @@ func TestSetupSPDKGRPCServer_WithTLS(t *testing.T) {
 	portRange := "18506-18507"
 	listen := "localhost:18506"
 
-	server, listener, err := setupSPDKGRPCServer(ctx, portRange, listen, tlsConfig, nil)
+	server, listener, err := setupSPDKGRPCServer(ctx, portRange, commonnet.IPFamilyUnspecified, listen, tlsConfig, nil)
 
 	if err != nil {
 		t.Fatalf("setupSPDKGRPCServer should not return error with valid TLS config: %v", err)
@@ -315,4 +319,44 @@ func TestSetupSPDKGRPCServer_WithTLS(t *testing.T) {
 			t.Logf("Failed to close listener: %v", err)
 		}
 	}()
+}
+
+// TestStartCmd makes sure that the daemon action rejects an invalid
+// --ip-family before the logger setup, which is the first step with a side
+// effect. The logs directory is below a regular file, so the logger setup
+// fails with a different error when start accepts the family.
+func TestStartCmd(t *testing.T) {
+	logger := logrus.StandardLogger()
+	exitFunc := logger.ExitFunc
+	t.Cleanup(func() { logger.ExitFunc = exitFunc })
+
+	tests := []struct {
+		name         string
+		value        string
+		wantErr      string
+		wantExitCode int
+	}{
+		{name: "unknown family", value: "ipv3", wantErr: "invalid --ip-family", wantExitCode: 1},
+		{name: "two families", value: "ipv4,ipv6", wantErr: "invalid --ip-family", wantExitCode: 1},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			exitCode := 0
+			logger.ExitFunc = func(code int) { exitCode = code }
+
+			blocker := filepath.Join(t.TempDir(), "file")
+			if err := os.WriteFile(blocker, nil, 0600); err != nil {
+				t.Fatal(err)
+			}
+
+			err := StartCmd().Run(t.Context(), []string{"daemon", "--ip-family", test.value, "--logs-dir", filepath.Join(blocker, "logs")})
+			if err == nil || !strings.Contains(err.Error(), test.wantErr) {
+				t.Fatalf("StartCmd with --ip-family %q returned error %v, want an error with %q", test.value, err, test.wantErr)
+			}
+			if exitCode != test.wantExitCode {
+				t.Fatalf("StartCmd with --ip-family %q exit code = %d, want %d", test.value, exitCode, test.wantExitCode)
+			}
+		})
+	}
 }
