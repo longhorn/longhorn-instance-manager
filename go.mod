@@ -10,7 +10,7 @@ require (
 	github.com/longhorn/go-lvm-helper v0.0.0-20261215060225-a03cf0a8534d
 	github.com/longhorn/go-spdk-helper v0.16.0
 	github.com/longhorn/longhorn-engine v1.14.0-dev-20261227.0.20261228104147-d739a5fd51f8
-	github.com/longhorn/longhorn-spdk-engine v1.14.0-dev-20261227.0.20261228040519-380e7d374157
+	github.com/longhorn/longhorn-spdk-engine v1.14.0-dev-20261227.0.20261228114434-89083b04aef8
 	github.com/longhorn/types v0.0.0-20261204020559-88ed1dde3045
 	github.com/sirupsen/logrus v1.10.2
 	github.com/urfave/cli/v3 v3.14.0
