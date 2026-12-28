@@ -197,8 +197,8 @@ github.com/longhorn/longhorn-spdk-engine v1.14.0-dev-20261227.0.20261229122721-c
 github.com/longhorn/longhorn-spdk-engine v1.14.0-dev-20261227.0.20261229122721-cc9ce561840f/go.mod h1:qWu298te73YzbOT7XIjHYGIO17rHvhTlMjcjaLi8tNw=
 github.com/longhorn/sparse-tools v0.0.0-20261022004111-a7caacc40965 h1:082mjqY6STBnO4SEN7DBG+NubfUeyMlgwEQhOxC6T1o=
 github.com/longhorn/sparse-tools v0.0.0-20261022004111-a7caacc40965/go.mod h1:d8l9nyC8No3PIfYHwZunnBj88y5M4sDM+h6uZyTtaNk=
-github.com/longhorn/types v0.0.0-20261204020559-88ed1dde3045 h1:9Dm3Lj+ZQFcBUiFBSKRFZAXejSSSlSoa1Fz3206ydFs=
-github.com/longhorn/types v0.0.0-20261204020559-88ed1dde3045/go.mod h1:mDom2AHxjFKoWuuhbYDAeYFqYq3zPWaQoa2kLE9O2aU=
+github.com/longhorn/types v0.0.0-20261230123205-408d603beb1f h1:mkGa3pi8FAj8lA1ko5vGCsvG/tZ9NGKVzgkYJPRy/WE=
+github.com/longhorn/types v0.0.0-20261230123205-408d603beb1f/go.mod h1:icvY0ZaJ2bULZ21f8LDgWekEUy2AlyM87EvdoIANANU=
 github.com/matttproud/golang_protobuf_extensions v1.0.1/go.mod h1:D8He9yQNgCq6Z5Ld7szi9bcBfOoFv/3dc6xSMkL2PC0=
 github.com/minio/sio v0.5.1 h1:sqtImrnCSHbDqO/lVy3tfbsctHzfelDv3NbXWEVcWT8=
 github.com/minio/sio v0.5.1/go.mod h1:4ANoe4CCXqnt1FCiLM0+vlBUhhWZzVOhYCz0069KtFc=
