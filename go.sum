@@ -189,12 +189,12 @@ github.com/longhorn/go-iscsi-helper v0.0.0-20261218113708-8bd21c5ba9c6 h1:igYzLT
 github.com/longhorn/go-iscsi-helper v0.0.0-20261218113708-8bd21c5ba9c6/go.mod h1:AdYE/1wu7p1FuKUw+TeC4na3IwbSAB1gf5OphdWalUs=
 github.com/longhorn/go-lvm-helper v0.0.0-20261215060225-a03cf0a8534d h1:WOLctb2RfgviPHiI2VRYBnIeRyfWe9l7RUAB5gel8R8=
 github.com/longhorn/go-lvm-helper v0.0.0-20261215060225-a03cf0a8534d/go.mod h1:57tvos51WRWOL/PcYN6dJlxRdMvzjDORlBc9TNR5iME=
-github.com/longhorn/go-spdk-helper v0.16.0 h1:hWlN27bqWHFlNbdqEHrb3ELgQsgTnHxZsYyo4ClroWw=
-github.com/longhorn/go-spdk-helper v0.16.0/go.mod h1:HQPpkGqM+akYI8z7GNRBgrNwVVwrRx9xnuF12p4Uw9I=
+github.com/longhorn/go-spdk-helper v0.16.1-0.20261229100005-c50e3d28a570 h1:hWzEDSVE68kB6aNH7c3S8K3REZG7Gig1eTWmVRaSAZg=
+github.com/longhorn/go-spdk-helper v0.16.1-0.20261229100005-c50e3d28a570/go.mod h1:aAUKWO3B+u00ouJZ5Yg0wK3KpKRJsqdEqsFEPgJdwGY=
 github.com/longhorn/longhorn-engine v1.14.0-dev-20261227.0.20261228104147-d739a5fd51f8 h1:hWUy5BuxDJsvHiweQR2abqWm4+X1PxMfEYwgsoum2zk=
 github.com/longhorn/longhorn-engine v1.14.0-dev-20261227.0.20261228104147-d739a5fd51f8/go.mod h1:SxtU0wT7aPFUcfgCHDBfUUX1mGPXG45WRkXUZLDG9f4=
-github.com/longhorn/longhorn-spdk-engine v1.14.0-dev-20261227.0.20261228114434-89083b04aef8 h1:gzOlq0Y/DkPusu35Ij/dPlnHJm+Ni75cxf9UiCkfbMg=
-github.com/longhorn/longhorn-spdk-engine v1.14.0-dev-20261227.0.20261228114434-89083b04aef8/go.mod h1:jUOZULJwKofEiIvDT2hXFG5w73hIURSi7PpOmuhwDwk=
+github.com/longhorn/longhorn-spdk-engine v1.14.0-dev-20261227.0.20261229122721-cc9ce561840f h1:Lotom6Ftk/fSdUaPdZERVWFscHzP0bq4i1TFSaZeNVE=
+github.com/longhorn/longhorn-spdk-engine v1.14.0-dev-20261227.0.20261229122721-cc9ce561840f/go.mod h1:qWu298te73YzbOT7XIjHYGIO17rHvhTlMjcjaLi8tNw=
 github.com/longhorn/sparse-tools v0.0.0-20261022004111-a7caacc40965 h1:082mjqY6STBnO4SEN7DBG+NubfUeyMlgwEQhOxC6T1o=
 github.com/longhorn/sparse-tools v0.0.0-20261022004111-a7caacc40965/go.mod h1:d8l9nyC8No3PIfYHwZunnBj88y5M4sDM+h6uZyTtaNk=
 github.com/longhorn/types v0.0.0-20261204020559-88ed1dde3045 h1:9Dm3Lj+ZQFcBUiFBSKRFZAXejSSSlSoa1Fz3206ydFs=

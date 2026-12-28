@@ -460,7 +460,7 @@ github.com/longhorn/go-iscsi-helper/util
 # github.com/longhorn/go-lvm-helper v0.0.0-20261215060225-a03cf0a8534d
 ## explicit; go 1.26.0
 github.com/longhorn/go-lvm-helper/pkg/lvm
-# github.com/longhorn/go-spdk-helper v0.16.0
+# github.com/longhorn/go-spdk-helper v0.16.1-0.20261229100005-c50e3d28a570
 ## explicit; go 1.26.0
 github.com/longhorn/go-spdk-helper/pkg/initiator
 github.com/longhorn/go-spdk-helper/pkg/jsonrpc
@@ -482,7 +482,7 @@ github.com/longhorn/longhorn-engine/pkg/sync
 github.com/longhorn/longhorn-engine/pkg/types
 github.com/longhorn/longhorn-engine/pkg/util
 github.com/longhorn/longhorn-engine/pkg/util/disk
-# github.com/longhorn/longhorn-spdk-engine v1.14.0-dev-20261227.0.20261228114434-89083b04aef8
+# github.com/longhorn/longhorn-spdk-engine v1.14.0-dev-20261227.0.20261229122721-cc9ce561840f
 ## explicit; go 1.26.0
 github.com/longhorn/longhorn-spdk-engine/pkg/api
 github.com/longhorn/longhorn-spdk-engine/pkg/client
