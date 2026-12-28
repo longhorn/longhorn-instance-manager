@@ -212,6 +212,14 @@ func (s *Server) getOrCreateShard(req *spdkrpc.ShardCreateRequest) (*Shard, erro
 		return shard, nil
 	}
 
+	// The first create for this shard is still running and has not stored its
+	// record yet. Without this check, this request would build a second record,
+	// fail because the first create already made the lvol, and then store its
+	// Error record over the first one.
+	if _, creating := s.shardCreatingMap[name]; creating {
+		return nil, grpcstatus.Errorf(grpccodes.AlreadyExists, "shard %v is being created", name)
+	}
+
 	if req.LvsName == "" && req.LvsUuid == "" {
 		return nil, grpcstatus.Error(grpccodes.InvalidArgument, "lvs_name or lvs_uuid is required for shard creation")
 	}
@@ -224,7 +232,7 @@ func (s *Server) getOrCreateShard(req *spdkrpc.ShardCreateRequest) (*Shard, erro
 		return nil, grpcstatus.Errorf(grpccodes.NotFound, "lvstore %v(%v) does not exist for shard %v creation", req.LvsName, req.LvsUuid, name)
 	}
 
-	shard := NewShard(req.VolumeName, req.SlotIndex, req.LvsName, req.LvsUuid, req.SizeBytes, s.updateChs[types.InstanceTypeShard])
+	shard := NewShard(req.VolumeName, req.SlotIndex, req.LvsName, req.LvsUuid, req.SizeBytes, s.ipFamily, s.updateChs[types.InstanceTypeShard])
 	s.markShardCreatingLocked(name)
 	return shard, nil
 }

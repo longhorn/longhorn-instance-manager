@@ -19,6 +19,7 @@ import (
 	"github.com/longhorn/types/pkg/generated/spdkrpc"
 
 	commonbitmap "github.com/longhorn/go-common-libs/bitmap"
+	commonnet "github.com/longhorn/go-common-libs/net"
 	spdkclient "github.com/longhorn/go-spdk-helper/pkg/spdk/client"
 	spdktypes "github.com/longhorn/go-spdk-helper/pkg/spdk/types"
 
@@ -65,6 +66,16 @@ type Server struct {
 
 	spdkClient    *spdkclient.Client
 	portAllocator *commonbitmap.Bitmap
+
+	// ipFamily is immutable for the lifetime of the InstanceManager process.
+	// It controls the address-family selection of the engines, replicas,
+	// shards, shard groups, and backups that this server creates, and of the
+	// local engine frontend address: the callback address of a replica add
+	// and the fallback target address of a create without a target. It also
+	// controls the family check of engine frontend target addresses. Backing
+	// images do not use it: they always use the unspecified family, because
+	// V2 backing images are no longer maintained (longhorn/longhorn#12237).
+	ipFamily commonnet.IPFamily
 
 	diskMap           map[string]*Disk
 	replicaMap        map[string]*Replica
@@ -128,7 +139,28 @@ type Server struct {
 	newServiceClient ServiceClientFactory
 }
 
-func NewServer(ctx context.Context, portStart, portEnd int32, newServiceClient ServiceClientFactory) (*Server, error) {
+func validateAddressFamily(address string, configured commonnet.IPFamily) error {
+	if address == "" || configured == commonnet.IPFamilyUnspecified {
+		return nil
+	}
+
+	family, err := commonnet.ParseIPFamilyFromAddress(address)
+	if err != nil {
+		return err
+	}
+	if family != configured {
+		return fmt.Errorf("IP family %q does not match configured family %q", family, configured)
+	}
+	return nil
+}
+
+func NewServer(ctx context.Context, portStart, portEnd int32, ipFamily commonnet.IPFamily, newServiceClient ServiceClientFactory) (*Server, error) {
+	var err error
+	ipFamily, err = commonnet.ParseIPFamily(string(ipFamily))
+	if err != nil {
+		return nil, err
+	}
+	logrus.Infof("SPDK server uses IP family %q", ipFamily)
 	if newServiceClient == nil {
 		newServiceClient = GetServiceClient
 	}
@@ -168,6 +200,7 @@ func NewServer(ctx context.Context, portStart, portEnd int32, newServiceClient S
 
 		spdkClient:    cli,
 		portAllocator: bitmap,
+		ipFamily:      ipFamily,
 
 		diskMap: map[string]*Disk{},
 
@@ -622,13 +655,13 @@ func (s *Server) addUncachedLvolObjects(state *verifyState, bdevLvolMap map[stri
 			lvsUUID := bdevLvol.DriverSpecific.Lvol.LvolStoreUUID
 			specSize := bdevLvol.NumBlocks * uint64(bdevLvol.BlockSize)
 			actualSize := bdevLvol.DriverSpecific.Lvol.NumAllocatedClusters * uint64(defaultClusterSize)
-			state.replicaMap[lvolName] = NewReplica(s.ctx, lvolName, lvsUUIDNameMap[lvsUUID], lvsUUID, specSize, true, s.updateChs[types.InstanceTypeReplica], s.newServiceClient)
+			state.replicaMap[lvolName] = NewReplica(s.ctx, lvolName, lvsUUIDNameMap[lvsUUID], lvsUUID, specSize, true, s.ipFamily, s.updateChs[types.InstanceTypeReplica], s.newServiceClient)
 			state.replicaMapForSync[lvolName] = state.replicaMap[lvolName]
 			logrus.Infof("Detected one possible existing replica %s(%s) with disk %s(%s), spec size %d, actual size %d", bdevLvol.Aliases[0], bdevLvol.UUID, lvsUUIDNameMap[lvsUUID], lvsUUID, specSize, actualSize)
 		} else if volumeName, slotIndex, err := ParseShardLvolName(lvolName); err == nil {
 			lvsUUID := bdevLvol.DriverSpecific.Lvol.LvolStoreUUID
 			specSize := bdevLvol.NumBlocks * uint64(bdevLvol.BlockSize)
-			shard := NewShard(volumeName, slotIndex, lvsUUIDNameMap[lvsUUID], lvsUUID, specSize, s.updateChs[types.InstanceTypeShard])
+			shard := NewShard(volumeName, slotIndex, lvsUUIDNameMap[lvsUUID], lvsUUID, specSize, s.ipFamily, s.updateChs[types.InstanceTypeShard])
 			shard.UUID = bdevLvol.UUID
 			// Key by the external shard name (matches what clients send via
 			// Name); the on-disk lvolName is preserved on shard.LvolName.
@@ -814,7 +847,7 @@ func (s *Server) newReplica(req *spdkrpc.ReplicaCreateRequest) (*Replica, error)
 	if !exists {
 		return nil, fmt.Errorf("lvstore %v(%v) does not exist for replica %v creation", req.LvsName, req.LvsUuid, req.Name)
 	}
-	r = NewReplica(s.ctx, req.Name, req.LvsName, req.LvsUuid, req.SpecSize, true, s.updateChs[types.InstanceTypeReplica], s.newServiceClient)
+	r = NewReplica(s.ctx, req.Name, req.LvsName, req.LvsUuid, req.SpecSize, true, s.ipFamily, s.updateChs[types.InstanceTypeReplica], s.newServiceClient)
 	s.markReplicaCreatingLocked(req.Name)
 	return r, nil
 }
@@ -1336,6 +1369,20 @@ func (s *Server) recoverEngineFrontends(ctx context.Context) {
 		// controller that the new ef's Create() just connected (they share
 		// the same subsystem NQN derived from the volume name).
 		unlockVolumeHost := s.acquireVolumeHostLock(ef.VolumeName)
+
+		if err := validateAddressFamily(record.TargetIP, s.ipFamily); err != nil {
+			logrus.WithError(err).Warnf("Engine frontend %s for volume %s has persisted target address %q incompatible with configured IP family %q; recovery continues",
+				record.Name, record.VolumeName, record.TargetIP, s.ipFamily)
+		}
+		for _, path := range record.Paths {
+			if path == nil || path.TargetIP == record.TargetIP {
+				continue
+			}
+			if err := validateAddressFamily(path.TargetIP, s.ipFamily); err != nil {
+				logrus.WithError(err).Warnf("Engine frontend %s for volume %s has persisted path address %q incompatible with configured IP family %q; recovery continues",
+					record.Name, record.VolumeName, path.TargetIP, s.ipFamily)
+			}
+		}
 
 		// Read spdkClient fresh each iteration — clientReconnect() can
 		// replace s.spdkClient and close the old one concurrently.

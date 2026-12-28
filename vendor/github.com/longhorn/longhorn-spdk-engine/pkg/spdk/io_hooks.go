@@ -54,12 +54,12 @@ var (
 	}
 	backupExposeSnapshotLvolBdev = exposeSnapshotLvolBdev
 	backupStopExposeBdev         = func(cli *spdkclient.Client, nqn string) error { return cli.StopExposeBdev(nqn) }
+	backupGetIPForPod            = commonnet.GetIPForPodByNetworkAndFamily
 
 	restoreExposeSnapshotLvolBdev = exposeSnapshotLvolBdev
 	restoreStopExposeBdev         = func(cli *spdkclient.Client, nqn string) error { return cli.StopExposeBdev(nqn) }
 
-	// nolint: staticcheck // Keep legacy IP selection until callers migrate to the new helpers.
-	backingImageGetIPForPod = commonnet.GetIPForPod
+	backingImageGetIPForPod = commonnet.GetPreferredPodIP
 	backingImageNewExecutor = func(hostProc string) (*commonns.Executor, error) {
 		return helperutil.NewExecutor(hostProc)
 	}
