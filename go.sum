@@ -191,8 +191,8 @@ github.com/longhorn/go-spdk-helper v0.16.0 h1:hWlN27bqWHFlNbdqEHrb3ELgQsgTnHxZsY
 github.com/longhorn/go-spdk-helper v0.16.0/go.mod h1:HQPpkGqM+akYI8z7GNRBgrNwVVwrRx9xnuF12p4Uw9I=
 github.com/longhorn/longhorn-engine v1.14.0-dev-20260823.0.20261209125951-8119cd0c4beb h1:Rt9hHVzvXAuPDzBB4GdGXn1Oo0Tt1hAvAXx/mtwnVOg=
 github.com/longhorn/longhorn-engine v1.14.0-dev-20260823.0.20261209125951-8119cd0c4beb/go.mod h1:8T2Nlh4oHG5bePMrDqBftSHuxc43ei4Vjg5G32+RVL8=
-github.com/longhorn/longhorn-spdk-engine v1.14.0-dev-20260823.0.20261207075832-21d69f5617d7 h1:5V9MvryHSQvjYUJcWEsRqz/2J5TA3FPjBTRFCGYEwG4=
-github.com/longhorn/longhorn-spdk-engine v1.14.0-dev-20260823.0.20261207075832-21d69f5617d7/go.mod h1:ELTd+wflOmOZrhz1EF19eF1m/Y+15OVbSNxizvmu0HU=
+github.com/longhorn/longhorn-spdk-engine v1.14.0-dev-20260823.0.20261228055540-94c580747ad5 h1:Wz9o3DLdHduFElmFKlauVNwyuCnMnuf2jEe2/5NF0FY=
+github.com/longhorn/longhorn-spdk-engine v1.14.0-dev-20260823.0.20261228055540-94c580747ad5/go.mod h1:dWWzOqvcY7ovDS9UUJNftZ9KoRMi0L6iCRj39UPLeeE=
 github.com/longhorn/sparse-tools v0.0.0-20261022004111-a7caacc40965 h1:082mjqY6STBnO4SEN7DBG+NubfUeyMlgwEQhOxC6T1o=
 github.com/longhorn/sparse-tools v0.0.0-20261022004111-a7caacc40965/go.mod h1:d8l9nyC8No3PIfYHwZunnBj88y5M4sDM+h6uZyTtaNk=
 github.com/longhorn/types v0.0.0-20261030035820-c6ac902022cf h1:yY4WuDKME+/QCn2YL+k32A+z0jQl0GClYQUOdGH5NZk=
