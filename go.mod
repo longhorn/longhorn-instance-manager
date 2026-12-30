@@ -7,9 +7,9 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/longhorn/backupstore v0.0.0-20261126014319-1a59e1ebb9d9
 	github.com/longhorn/go-common-libs v0.0.0-20261114062950-d3ec8b4403d1
-	github.com/longhorn/go-spdk-helper v0.16.0
+	github.com/longhorn/go-spdk-helper v0.16.1-0.20261229100005-c50e3d28a570
 	github.com/longhorn/longhorn-engine v1.14.0-dev-20260823.0.20261209125951-8119cd0c4beb
-	github.com/longhorn/longhorn-spdk-engine v1.14.0-dev-20260823.0.20261228055540-94c580747ad5
+	github.com/longhorn/longhorn-spdk-engine v1.14.0-dev-20260823.0.20261230004240-be769f4f353b
 	github.com/longhorn/types v0.0.0-20261030035820-c6ac902022cf
 	github.com/sirupsen/logrus v1.10.2
 	github.com/urfave/cli/v3 v3.14.0
@@ -119,7 +119,7 @@ require (
 	golang.org/x/exp v0.0.0-20260813180055-c1d0aacb2297 // indirect
 	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/oauth2 v0.36.0 // indirect
-	golang.org/x/sys v0.50.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/term v0.48.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
 	golang.org/x/time v0.15.0 // indirect
