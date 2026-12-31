@@ -22,6 +22,9 @@ longhorn_control_path=""
 irq_affinity_enabled=0
 workqueue_affinity_enabled=0
 rps_enabled=0
+# Without spdk_tgt there is no CPU to isolate: the script only reconciles the
+# stale state that a previous run with spdk_tgt left on the host.
+initiator_only=0
 host_mount_prefix="/host"
 host_control_path=""
 cpu_mask_file=""
@@ -558,6 +561,10 @@ while [[ $# -gt 0 ]]; do
         --enable-rps)
             rps_enabled=1
             ;;
+        --spdk-initiator-only)
+            initiator_only=1
+            instance_manager_options+=("$1")
+            ;;
         *)
             instance_manager_options+=("$1")
             ;;
@@ -575,6 +582,10 @@ if [ -n "$longhorn_control_path" ]; then
         log "ERROR: Failed to reconcile previous cpu_mask state; aborting"
         exit 1
     fi
+fi
+
+if [ "$initiator_only" -eq 1 ]; then
+    exec instance-manager "${instance_manager_options[@]}"
 fi
 
 start_spdk_tgt

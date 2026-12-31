@@ -7,6 +7,8 @@
 #   2. for v2, at least one spdk_tgt process exists, and
 #   3. for v2, no spdk_tgt process is stuck in a stopped or traced state (for example, after SIGSTOP).
 #
+# With --initiator-only there is no spdk_tgt, so only the service ports are checked.
+#
 # The script always exits with 0 (healthy) or 1 (unhealthy) and never with a shell
 # error, so a transiently missing spdk_tgt process cannot turn the probe into an
 # unexpected failure that kills the instance manager.
@@ -26,6 +28,7 @@ log() {
 parse_args() {
     data_engine="${DEFAULT_DATA_ENGINE}"
     liveness_probe_timeout="${DEFAULT_LIVENESS_PROBE_TIMEOUT}"
+    initiator_only=0
     while [[ $# -gt 0 ]]; do
         case "$1" in
             --data-engine)
@@ -43,6 +46,10 @@ parse_args() {
                 fi
                 liveness_probe_timeout="$2"
                 shift 2
+                ;;
+            --initiator-only)
+                initiator_only=1
+                shift
                 ;;
             *)
                 log "Unknown argument: $1"
@@ -129,7 +136,7 @@ main() {
     parse_args "$@"
     check_services
 
-    if [[ "${data_engine}" == "v2" ]]; then
+    if [[ "${data_engine}" == "v2" && "${initiator_only}" -eq 0 ]]; then
         check_spdk_tgt
     fi
 

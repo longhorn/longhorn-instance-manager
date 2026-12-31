@@ -15,6 +15,8 @@ Options:
         --spdk-iobuf-large-pool-size  SPDK iobuf large_pool_count (0 = SPDK default)
         --spdk-iobuf-small-pool-size  SPDK iobuf small_pool_count (0 = SPDK default)
         --spdk-no-hugepage     Disable SPDK hugepage usage
+        --spdk-initiator-only  Run without spdk_tgt: the instance manager hosts v2 engine frontends only.
+                               The option is passed on to the instance manager daemon
     -l, --spdk-log             SPDK log level
     -h, --help                 Show this help message and exit
 EOF
@@ -153,6 +155,7 @@ function enable_spdk_tgt() {
 }
 
 enable_spdk=0
+initiator_only=0
 spdk_cpumask=""
 dedicated_main_core=1
 enable_local=0
@@ -196,6 +199,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         --spdk-interrupt-mode)
             spdk_options+=("--interrupt-mode")
+            ;;
+        --spdk-initiator-only)
+            initiator_only=1
+            instance_manager_options+=("$1")
             ;;
         --local-data-engine-enabled)
             # A local data engine instance manager hosts no v1 instances, so
@@ -258,7 +265,11 @@ if [ "$enable_spdk" -eq 1 ] && { [ "${#iobuf_params[@]}" -gt 0 ] || [ -n "$spdk_
     spdk_options+=("--json" "/tmp/spdk-startup.json")
 fi
 
-[ "$enable_spdk" -eq 1 ] && enable_spdk_tgt "${spdk_options[@]}"
+if [ "$enable_spdk" -eq 1 ] && [ "$initiator_only" -eq 1 ]; then
+    echo "Initiator-only mode, not starting spdk_tgt"
+elif [ "$enable_spdk" -eq 1 ]; then
+    enable_spdk_tgt "${spdk_options[@]}"
+fi
 
 if [ "$enable_spdk" -eq 1 ]; then
     exec-logrotate

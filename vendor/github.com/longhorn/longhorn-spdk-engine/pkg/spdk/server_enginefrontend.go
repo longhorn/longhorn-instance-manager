@@ -286,10 +286,13 @@ func (s *Server) EngineFrontendCreate(ctx context.Context, req *spdkrpc.EngineFr
 	// When disableFrontend=True, the manager passes an empty target address
 	// because the engine's NVMe-oF target port is 0 (no listener exposed).
 	// The engine frontend still needs the engine's IP for gRPC service calls
-	// (snapshot, expand). Since the engine and engine frontend are always
-	// co-located on the same instance-manager pod, derive the address from
+	// (snapshot, expand). Unless the server is initiator-only, the engine is
+	// co-located on the same instance-manager pod, so derive the address from
 	// the pod IP.
 	if targetAddress == "" {
+		if s.initiatorOnly {
+			return nil, grpcstatus.Errorf(grpccodes.InvalidArgument, "target address is required for engine frontend %s: an initiator-only instance manager runs no engine", req.Name)
+		}
 		podIP, ipErr := commonnet.GetIPForPodByNetworkAndFamily(s.ipFamily)
 		if ipErr != nil {
 			return nil, grpcstatus.Errorf(grpccodes.Internal, "failed to resolve local IP for engine frontend %s: %v", req.Name, ipErr)
@@ -352,6 +355,7 @@ func (s *Server) EngineFrontendCreate(ctx context.Context, req *spdkrpc.EngineFr
 		req.UblkQueueDepth, req.UblkNumberOfQueue, s.updateChs[types.InstanceTypeEngineFrontend], s.newServiceClient)
 	ef.NvmeTcpFrontend.NrIoQueues = req.NvmeTcpNrIoQueues
 	ef.metadataDir = s.metadataDir
+	ef.initiatorHostNetwork = s.initiatorOnly
 
 	s.Unlock()
 

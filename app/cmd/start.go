@@ -79,6 +79,10 @@ func StartCmd() *cli.Command {
 				Usage: "enable SPDK support",
 			},
 			&cli.BoolFlag{
+				Name:  "spdk-initiator-only",
+				Usage: "run as an initiator-only instance manager, which connects engine frontends to engines on other nodes from the host network namespace",
+			},
+			&cli.BoolFlag{
 				Name:  "local-data-engine-enabled",
 				Usage: "enable the LVM-backed local data engine",
 			},
@@ -159,10 +163,13 @@ func start(c *cli.Command) (err error) {
 	processPortRange := c.String("port-range")
 	spdkPortRange := c.String("spdk-port-range")
 	spdkEnabled := c.Bool("spdk-enabled")
+	spdkInitiatorOnly := c.Bool("spdk-initiator-only")
 	localDataEngineEnabled := c.Bool("local-data-engine-enabled")
+	// An initiator-only instance manager runs the spdk service for its engine frontends, but no spdk_tgt.
+	spdkTgtEnabled := spdkEnabled && !spdkInitiatorOnly
 
 	defer func() {
-		if spdkEnabled {
+		if spdkTgtEnabled {
 			logrus.Infof("Stopping spdk_tgt daemon")
 			if err := spdkutil.StopSPDKTgtDaemon(spdkTgtStopTimeout); err != nil {
 				logrus.WithError(err).Error("Failed to stop spdk_tgt daemon")
@@ -236,7 +243,7 @@ func start(c *cli.Command) (err error) {
 	spdkClientAddr := toClientAddress(addresses[types.SpdkGrpcService])
 
 	// Start disk server
-	diskGRPCServer, diskGRPCListener, err := setupDiskGRPCServer(ctx, addresses[types.DiskGrpcService], spdkClientAddr, spdkEnabled, localDataEngineEnabled, serverTLSConfig, clientTLSConfig)
+	diskGRPCServer, diskGRPCListener, err := setupDiskGRPCServer(ctx, addresses[types.DiskGrpcService], spdkClientAddr, spdkTgtEnabled, localDataEngineEnabled, serverTLSConfig, clientTLSConfig)
 	if err != nil {
 		logrus.WithError(err).Errorf("Failed to setup %s", types.DiskGrpcService)
 		return err
@@ -247,7 +254,7 @@ func start(c *cli.Command) (err error) {
 	// Start instance server
 	instanceGRPCServer, instanceRPCListener, err := setupInstanceGRPCServer(ctx, logsDir,
 		addresses[types.InstanceGrpcService], toClientAddress(addresses[types.ProcessManagerGrpcService]),
-		spdkClientAddr, serverTLSConfig, clientTLSConfig, spdkEnabled, localDataEngineEnabled)
+		spdkClientAddr, serverTLSConfig, clientTLSConfig, spdkEnabled, spdkInitiatorOnly, localDataEngineEnabled)
 	if err != nil {
 		logrus.WithError(err).Errorf("Failed to set up %s", types.InstanceGrpcService)
 		return err
@@ -276,7 +283,7 @@ func start(c *cli.Command) (err error) {
 
 	// Start spdk server
 	if spdkEnabled {
-		spdkGRPCServer, spdkGRPCListener, err := setupSPDKGRPCServer(ctx, spdkPortRange, ipFamily, addresses[types.SpdkGrpcService], serverTLSConfig, clientTLSConfig)
+		spdkGRPCServer, spdkGRPCListener, err := setupSPDKGRPCServer(ctx, spdkPortRange, ipFamily, addresses[types.SpdkGrpcService], spdkInitiatorOnly, serverTLSConfig, clientTLSConfig)
 		if err != nil {
 			logrus.WithError(err).Errorf("Failed to set up %s", types.SpdkGrpcService)
 			return err
@@ -415,13 +422,17 @@ func setupDiskGRPCServer(ctx context.Context, listen, spdkServiceAddress string,
 	return grpcServer, rpcListener, nil
 }
 
-func setupSPDKGRPCServer(ctx context.Context, portRange string, ipFamily commonnet.IPFamily, listen string, serverTLSConfig, clientTLSConfig *tls.Config) (*grpc.Server, net.Listener, error) {
+func setupSPDKGRPCServer(ctx context.Context, portRange string, ipFamily commonnet.IPFamily, listen string, initiatorOnly bool, serverTLSConfig, clientTLSConfig *tls.Config) (*grpc.Server, net.Listener, error) {
 	portStart, portEnd, err := util.ParsePortRange(portRange)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	srv, err := spdk.NewServer(ctx, portStart, portEnd, ipFamily, spdk.NewServiceClientFactory(clientTLSConfig))
+	var opts []spdk.ServerOption
+	if initiatorOnly {
+		opts = append(opts, spdk.WithInitiatorOnly())
+	}
+	srv, err := spdk.NewServer(ctx, portStart, portEnd, ipFamily, spdk.NewServiceClientFactory(clientTLSConfig), opts...)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -437,7 +448,7 @@ func setupSPDKGRPCServer(ctx context.Context, portRange string, ipFamily commonn
 		return nil, nil, errors.Wrapf(err, "failed to setup %s", types.SpdkGrpcService)
 	}
 
-	spdkrpc.RegisterSPDKServiceServer(grpcServer, srv)
+	spdkrpc.RegisterSPDKServiceServer(grpcServer, srv.Service())
 	healthpb.RegisterHealthServer(grpcServer, hc)
 	reflection.Register(grpcServer)
 
@@ -493,8 +504,8 @@ func setupProcessManagerGRPCServer(ctx context.Context, portRange, logsDir, list
 	return srv, grpcServer, grpcListener, nil
 }
 
-func setupInstanceGRPCServer(ctx context.Context, logsDir, listen, processManagerServiceAddress, spdkServiceAddress string, serverTLSConfig, clientTLSConfig *tls.Config, spdkEnabled, localDataEngineEnabled bool) (*grpc.Server, net.Listener, error) {
-	srv, err := instance.NewServer(ctx, logsDir, processManagerServiceAddress, spdkServiceAddress, clientTLSConfig, spdkEnabled, localDataEngineEnabled)
+func setupInstanceGRPCServer(ctx context.Context, logsDir, listen, processManagerServiceAddress, spdkServiceAddress string, serverTLSConfig, clientTLSConfig *tls.Config, spdkEnabled, spdkInitiatorOnly, localDataEngineEnabled bool) (*grpc.Server, net.Listener, error) {
+	srv, err := instance.NewServer(ctx, logsDir, processManagerServiceAddress, spdkServiceAddress, clientTLSConfig, spdkEnabled, spdkInitiatorOnly, localDataEngineEnabled)
 	if err != nil {
 		return nil, nil, err
 	}

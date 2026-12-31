@@ -115,8 +115,29 @@ type UblkInfo struct {
 	UblkID int32
 }
 
+// The executor constructors are replaced in tests.
+var (
+	newExecutor            = util.NewExecutor
+	newHostNetworkExecutor = util.NewHostNetworkExecutor
+)
+
+// Option changes how NewInitiator sets up the initiator.
+type Option func(*options)
+
+type options struct {
+	hostNetwork bool
+}
+
+// WithHostNetwork runs the nvme-cli commands of the initiator in the network namespace of the host,
+// so that the NVMe/TCP connections do not depend on the network namespace of the caller.
+func WithHostNetwork() Option {
+	return func(o *options) {
+		o.hostNetwork = true
+	}
+}
+
 // NewInitiator creates a new initiator
-func NewInitiator(name, hostProc string, nvmeTCPInfo *NVMeTCPInfo, ublkInfo *UblkInfo) (*Initiator, error) {
+func NewInitiator(name, hostProc string, nvmeTCPInfo *NVMeTCPInfo, ublkInfo *UblkInfo, opts ...Option) (*Initiator, error) {
 	if name == "" {
 		return nil, fmt.Errorf("empty name for initiator creation")
 	}
@@ -129,8 +150,17 @@ func NewInitiator(name, hostProc string, nvmeTCPInfo *NVMeTCPInfo, ublkInfo *Ubl
 	if ublkInfo != nil && ublkInfo.BdevName == "" {
 		return nil, fmt.Errorf("empty BdevName for ublk initiator creation")
 	}
+	o := &options{}
+	for _, opt := range opts {
+		opt(o)
+	}
+
 	// If transportAddress or transportServiceID is empty, the initiator is still valid for stopping
-	executor, err := util.NewExecutor(commontypes.ProcDirectory)
+	newExecutorFn := newExecutor
+	if o.hostNetwork {
+		newExecutorFn = newHostNetworkExecutor
+	}
+	executor, err := newExecutorFn(commontypes.ProcDirectory)
 	if err != nil {
 		return nil, err
 	}

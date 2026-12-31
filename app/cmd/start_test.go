@@ -11,6 +11,7 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -300,7 +301,7 @@ func TestSetupSPDKGRPCServer_WithTLS(t *testing.T) {
 	portRange := "18506-18507"
 	listen := "localhost:18506"
 
-	server, listener, err := setupSPDKGRPCServer(ctx, portRange, commonnet.IPFamilyUnspecified, listen, tlsConfig, nil)
+	server, listener, err := setupSPDKGRPCServer(ctx, portRange, commonnet.IPFamilyUnspecified, listen, false, tlsConfig, nil)
 
 	if err != nil {
 		t.Fatalf("setupSPDKGRPCServer should not return error with valid TLS config: %v", err)
@@ -359,4 +360,14 @@ func TestStartCmd(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The longhorn-manager starts the instance manager of an initiator-only node with this flag.
+func TestStartCmdAcceptsSPDKInitiatorOnly(t *testing.T) {
+	for _, f := range StartCmd().Flags {
+		if slices.Contains(f.Names(), "spdk-initiator-only") {
+			return
+		}
+	}
+	t.Fatal("daemon command has no spdk-initiator-only flag")
 }

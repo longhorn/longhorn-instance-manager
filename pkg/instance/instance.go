@@ -70,6 +70,7 @@ type Server struct {
 	HealthChecker HealthChecker
 
 	v2DataEngineEnabled    bool
+	v2InitiatorOnly        bool
 	localDataEngineEnabled bool
 	ops                    map[rpc.DataEngine]InstanceOps
 
@@ -80,21 +81,26 @@ type Server struct {
 	localBroadcaster *broadcaster.Broadcaster
 }
 
-func NewServer(ctx context.Context, logsDir, processManagerServiceAddress, spdkServiceAddress string, clientTLSConfig *tls.Config, v2DataEngineEnabled, localDataEngineEnabled bool) (*Server, error) {
+func NewServer(ctx context.Context, logsDir, processManagerServiceAddress, spdkServiceAddress string, clientTLSConfig *tls.Config, v2DataEngineEnabled, v2InitiatorOnly, localDataEngineEnabled bool) (*Server, error) {
+	v2Ops := V2DataEngineInstanceOps{
+		spdkServiceAddress: spdkServiceAddress,
+		spdkTLSConfig:      clientTLSConfig,
+	}
 	ops := map[rpc.DataEngine]InstanceOps{
 		rpc.DataEngine_DATA_ENGINE_V1: V1DataEngineInstanceOps{
 			processManagerServiceAddress: processManagerServiceAddress,
 			clientTLSConfig:              clientTLSConfig,
 		},
-		rpc.DataEngine_DATA_ENGINE_V2: V2DataEngineInstanceOps{
-			spdkServiceAddress: spdkServiceAddress,
-			spdkTLSConfig:      clientTLSConfig,
-		},
+		rpc.DataEngine_DATA_ENGINE_V2: v2Ops,
+	}
+	if v2InitiatorOnly {
+		ops[rpc.DataEngine_DATA_ENGINE_V2] = V2InitiatorOnlyInstanceOps{V2DataEngineInstanceOps: v2Ops}
 	}
 	s := &Server{
 		ctx:                    ctx,
 		logsDir:                logsDir,
 		v2DataEngineEnabled:    v2DataEngineEnabled,
+		v2InitiatorOnly:        v2InitiatorOnly,
 		localDataEngineEnabled: localDataEngineEnabled,
 		HealthChecker:          &GRPCHealthChecker{},
 		ops:                    ops,
@@ -804,8 +810,7 @@ func (s *Server) InstanceWatch(req *emptypb.Empty, srv rpc.InstanceService_Insta
 	var spdkClient *spdkclient.SPDKClient
 	if s.v2DataEngineEnabled {
 		// Create a client for watching SPDK engines and replicas
-		ops := s.ops[rpc.DataEngine_DATA_ENGINE_V2].(V2DataEngineInstanceOps)
-		spdkClient, err = ops.newSPDKClient()
+		spdkClient, err = s.v2DataEngineInstanceOps().newSPDKClient()
 		if err != nil {
 			done <- struct{}{}
 			return grpcstatus.Error(grpccodes.Internal, errors.Wrapf(err, "failed to create SPDK client").Error())
@@ -836,11 +841,13 @@ func (s *Server) InstanceWatch(req *emptypb.Empty, srv rpc.InstanceService_Insta
 
 	if s.v2DataEngineEnabled {
 		g.Go(func() error {
-			return s.watchSPDKEngine(ctx, req, spdkClient, notifyChan)
-		})
-
-		g.Go(func() error {
 			return s.watchSPDKEngineFrontend(ctx, req, spdkClient, notifyChan)
+		})
+	}
+
+	if s.v2DataEngineEnabled && !s.v2InitiatorOnly {
+		g.Go(func() error {
+			return s.watchSPDKEngine(ctx, req, spdkClient, notifyChan)
 		})
 
 		g.Go(func() error {

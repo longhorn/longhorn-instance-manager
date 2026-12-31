@@ -23,6 +23,7 @@ import (
 	"github.com/longhorn/types/pkg/generated/spdkrpc"
 
 	commonbitmap "github.com/longhorn/go-common-libs/bitmap"
+	commonns "github.com/longhorn/go-common-libs/ns"
 	spdkclient "github.com/longhorn/go-spdk-helper/pkg/spdk/client"
 	helpertypes "github.com/longhorn/go-spdk-helper/pkg/types"
 
@@ -65,6 +66,10 @@ type EngineFrontend struct {
 
 	initiator      *initiator.Initiator
 	dmDeviceIsBusy bool
+
+	// initiatorHostNetwork connects to the target from the host network namespace, so that the kernel
+	// connections outlive the instance manager pod.
+	initiatorHostNetwork bool
 
 	IsRestoring           bool
 	RestoringSnapshotName string
@@ -121,6 +126,8 @@ type EngineFrontend struct {
 	loadInitiatorNVMeDeviceInfoFn func(transportAddress, transportServiceID, subsystemNQN string) error
 	// Test hook for initiator endpoint loading.
 	loadInitiatorEndpointFn func(dmDeviceIsBusy bool) error
+	// Test hook for reading whether the dm device is suspended at recovery.
+	isDmDeviceSuspendedFn func(i *initiator.Initiator) (bool, error)
 	// Test hook for endpoint retrieval after switchover.
 	getInitiatorEndpointFn func() string
 	// Test hook for remote target ANA state synchronization during switchover.
@@ -996,7 +1003,7 @@ func (ef *EngineFrontend) createNvmeTcpFrontend(spdkClient *spdkclient.Client, t
 
 	dmDeviceIsBusy, err = i.StartNvmeTCPInitiator(targetIP, strconv.Itoa(int(targetPort)), true, disconnectTarget)
 	if err != nil {
-		return errors.Wrapf(err, "failed to start NVMe/TCP initiator for engine frontend %v", ef.Name)
+		return errors.Wrapf(ef.wrapHostNetworkError(err, targetAddress), "failed to start NVMe/TCP initiator for engine frontend %v", ef.Name)
 	}
 
 	return nil
@@ -1009,12 +1016,27 @@ func (ef *EngineFrontend) newNvmeTcpInitiator() (i *initiator.Initiator, nqn, ng
 		SubsystemNQN: nqn,
 		NrIoQueues:   ef.NvmeTcpFrontend.NrIoQueues,
 	}
-	i, err = initiator.NewInitiator(ef.VolumeName, initiator.HostProc, nvmeTCPInfo, nil)
+	i, err = ef.newInitiator(nvmeTCPInfo)
 	if err != nil {
 		return i, "", "", errors.Wrapf(err, "failed to create NVMe/TCP initiator for engine %v", ef.Name)
 	}
 
 	return i, nqn, nguid, nil
+}
+
+func (ef *EngineFrontend) newInitiator(nvmeTCPInfo *initiator.NVMeTCPInfo) (*initiator.Initiator, error) {
+	var opts []initiator.Option
+	if ef.initiatorHostNetwork {
+		opts = append(opts, initiator.WithHostNetwork())
+	}
+	return initiator.NewInitiator(ef.VolumeName, initiator.HostProc, nvmeTCPInfo, nil, opts...)
+}
+
+func (ef *EngineFrontend) wrapHostNetworkError(err error, targetAddress string) error {
+	if err == nil || !ef.initiatorHostNetwork {
+		return err
+	}
+	return errors.Wrapf(err, "initiator-only instance manager connects to target %v from the host network namespace, so the host must be able to reach the instance manager pod IP of the engine node", targetAddress)
 }
 
 // getEngineServiceAddress returns the gRPC service address of the engine node.
@@ -1135,6 +1157,9 @@ func (ef *EngineFrontend) isNvmeTcpFrontendConfigured() bool {
 func (ef *EngineFrontend) createUblkFrontend(spdkClient *spdkclient.Client) (err error) {
 	if ef.UblkFrontend == nil {
 		return fmt.Errorf("failed to createUblkFrontend: invalid UblkFrontend: %v", ef.UblkFrontend)
+	}
+	if spdkClient == nil {
+		return fmt.Errorf("failed to createUblkFrontend: the ublk frontend is served by spdk_tgt, which an initiator-only instance manager does not run")
 	}
 	dmDeviceIsBusy := false
 
@@ -1612,7 +1637,7 @@ func (ef *EngineFrontend) SuspendWithOptions(_ *spdkclient.Client, noFlush, noLo
 			SubsystemNQN: ef.NvmeTcpFrontend.Nqn,
 			NrIoQueues:   ef.NvmeTcpFrontend.NrIoQueues,
 		}
-		i, err := initiator.NewInitiator(ef.VolumeName, initiator.HostProc, nvmeTCPInfo, nil)
+		i, err := ef.newInitiator(nvmeTCPInfo)
 		if err != nil {
 			return errors.Wrapf(err, "failed to create initiator for suspending engine %s", ef.Name)
 		}
@@ -1660,7 +1685,7 @@ func (ef *EngineFrontend) Resume(_ *spdkclient.Client) (err error) {
 			SubsystemNQN: ef.NvmeTcpFrontend.Nqn,
 			NrIoQueues:   ef.NvmeTcpFrontend.NrIoQueues,
 		}
-		i, err := initiator.NewInitiator(ef.VolumeName, initiator.HostProc, nvmeTCPInfo, nil)
+		i, err := ef.newInitiator(nvmeTCPInfo)
 		if err != nil {
 			return errors.Wrapf(err, "failed to create initiator for resuming engine %s", ef.Name)
 		}
@@ -2408,7 +2433,7 @@ func (ef *EngineFrontend) connectNvmeTCPPath(transportAddress string, transportP
 	if ef.initiator == nil {
 		return errors.Wrapf(ErrSwitchOverTargetInternal, "initiator is nil for engine frontend %s", ef.Name)
 	}
-	return ef.initiator.ConnectNVMeTCPPath(transportAddress, transportServiceID)
+	return ef.wrapHostNetworkError(ef.initiator.ConnectNVMeTCPPath(transportAddress, transportServiceID), net.JoinHostPort(transportAddress, transportServiceID))
 }
 
 func (ef *EngineFrontend) reconnectNvmeTCPPath(transportAddress string, transportPort int32) error {
@@ -2419,7 +2444,7 @@ func (ef *EngineFrontend) reconnectNvmeTCPPath(transportAddress string, transpor
 	if ef.initiator == nil {
 		return errors.Wrapf(ErrSwitchOverTargetInternal, "initiator is nil for engine frontend %s", ef.Name)
 	}
-	return ef.initiator.ReconnectNVMeTCPPath(transportAddress, transportServiceID)
+	return ef.wrapHostNetworkError(ef.initiator.ReconnectNVMeTCPPath(transportAddress, transportServiceID), net.JoinHostPort(transportAddress, transportServiceID))
 }
 
 // waitForNvmeTCPControllerLive waits for the NVMe-TCP controller at the given
@@ -2467,13 +2492,40 @@ func (ef *EngineFrontend) checkTargetReachable(address string) error {
 	if ef.checkTargetReachableFn != nil {
 		return ef.checkTargetReachableFn(address)
 	}
-	conn, err := net.DialTimeout("tcp", address, recoveryTargetReachabilityTimeout)
-	if err != nil {
+	dial := func() (interface{}, error) {
+		conn, err := net.DialTimeout("tcp", address, recoveryTargetReachabilityTimeout)
+		if err != nil {
+			return nil, err
+		}
+		errClose := conn.Close()
+		if errClose != nil {
+			ef.log.WithError(errClose).Warnf("Failed to close connection to target address %s", address)
+		}
+		return nil, nil
+	}
+	if !ef.initiatorHostNetwork {
+		_, err := dial()
 		return err
 	}
-	errClose := conn.Close()
-	if errClose != nil {
-		ef.log.WithError(errClose).Warnf("Failed to close connection to target address %s", address)
+	// Check the path the kernel uses: the connection of this frontend is in the host network namespace.
+	_, err := commonns.RunFunc(dial, 2*recoveryTargetReachabilityTimeout)
+	return ef.wrapHostNetworkError(err, address)
+}
+
+// checkDmDeviceNotSuspended returns an error rather than resuming the device: the operation that
+// suspended it, such as a snapshot or a replica add, may still be running on the engine, and a resume
+// would let writes into the middle of it.
+func (ef *EngineFrontend) checkDmDeviceNotSuspended(i *initiator.Initiator) error {
+	isSuspended := i.IsSuspended
+	if ef.isDmDeviceSuspendedFn != nil {
+		isSuspended = func() (bool, error) { return ef.isDmDeviceSuspendedFn(i) }
+	}
+	suspended, err := isSuspended()
+	if err != nil {
+		return errors.Wrapf(err, "failed to get the state of dm device %s", i.Name)
+	}
+	if suspended {
+		return fmt.Errorf("dm device %s is suspended by an operation that the recovery cannot finish", i.Name)
 	}
 	return nil
 }
@@ -2574,6 +2626,13 @@ func (ef *EngineFrontend) snapshotOperation(inputSnapshotName string, snapshotOp
 	if ef.isSwitchingOver {
 		ef.Unlock()
 		return "", errors.Wrapf(ErrSwitchOverTargetPrecondition, "engine frontend %s is switching over target", ef.Name)
+	}
+
+	// Until its recovery loads the endpoint, the frontend cannot suspend the I/O that its device still
+	// serves.
+	if snapshotOp == SnapshotOperationCreate && ef.Frontend == types.FrontendSPDKTCPBlockdev && ef.Endpoint == "" {
+		ef.Unlock()
+		return "", fmt.Errorf("cannot create snapshot %q while engine frontend %s in state %s has no endpoint to suspend", inputSnapshotName, ef.Name, ef.State)
 	}
 
 	// A frontend suspended by another operation (e.g. a replica add) may skip the
@@ -2796,7 +2855,7 @@ func (ef *EngineFrontend) validateAndUpdateNvmeTcpFrontend() (err error) {
 				SubsystemNQN: ef.NvmeTcpFrontend.Nqn,
 				NrIoQueues:   ef.NvmeTcpFrontend.NrIoQueues,
 			}
-			i, err := initiator.NewInitiator(ef.VolumeName, initiator.HostProc, nvmeTCPInfo, nil)
+			i, err := ef.newInitiator(nvmeTCPInfo)
 			if err != nil {
 				return errors.Wrapf(err, "failed to create initiator for engine frontend %v during frontend validation and update", ef.Name)
 			}
@@ -3045,6 +3104,11 @@ func (ef *EngineFrontend) RecoverFromHost(spdkClient *spdkclient.Client) error {
 		// Try to load the existing dm-device endpoint.
 		if err := ef.loadInitiatorEndpoint(false); err != nil {
 			recoverErr = errors.Wrapf(err, "failed to load endpoint during recovery of engine frontend %s", ef.Name)
+			return recoverErr
+		}
+
+		if err := ef.checkDmDeviceNotSuspended(i); err != nil {
+			recoverErr = errors.Wrapf(err, "failed to recover the dm device of engine frontend %s", ef.Name)
 			return recoverErr
 		}
 

@@ -434,7 +434,7 @@ github.com/longhorn/backupstore/s3
 github.com/longhorn/backupstore/types
 github.com/longhorn/backupstore/util
 github.com/longhorn/backupstore/vfs
-# github.com/longhorn/go-common-libs v0.0.0-20261218042725-9a348eac49b2
+# github.com/longhorn/go-common-libs v0.0.0-20261218042725-9a348eac49b2 => github.com/hookak/go-common-libs v0.0.0-20261231073724-27e5e2efee9f
 ## explicit; go 1.26.0
 github.com/longhorn/go-common-libs/backingimage
 github.com/longhorn/go-common-libs/backup
@@ -460,7 +460,7 @@ github.com/longhorn/go-iscsi-helper/util
 # github.com/longhorn/go-lvm-helper v0.0.0-20261215060225-a03cf0a8534d
 ## explicit; go 1.26.0
 github.com/longhorn/go-lvm-helper/pkg/lvm
-# github.com/longhorn/go-spdk-helper v0.16.1-0.20261229100005-c50e3d28a570
+# github.com/longhorn/go-spdk-helper v0.16.1-0.20261229100005-c50e3d28a570 => github.com/hookak/go-spdk-helper v0.0.0-20261231075226-d985b1924fa0
 ## explicit; go 1.26.0
 github.com/longhorn/go-spdk-helper/pkg/initiator
 github.com/longhorn/go-spdk-helper/pkg/jsonrpc
@@ -482,7 +482,7 @@ github.com/longhorn/longhorn-engine/pkg/sync
 github.com/longhorn/longhorn-engine/pkg/types
 github.com/longhorn/longhorn-engine/pkg/util
 github.com/longhorn/longhorn-engine/pkg/util/disk
-# github.com/longhorn/longhorn-spdk-engine v1.14.0-dev-20261227.0.20261229122721-cc9ce561840f
+# github.com/longhorn/longhorn-spdk-engine v1.14.0-dev-20261227.0.20261229122721-cc9ce561840f => github.com/hookak/longhorn-spdk-engine v0.0.0-20261231075322-f94681df7f72
 ## explicit; go 1.26.0
 github.com/longhorn/longhorn-spdk-engine/pkg/api
 github.com/longhorn/longhorn-spdk-engine/pkg/client
@@ -576,8 +576,8 @@ github.com/slok/goresilience
 github.com/slok/goresilience/errors
 github.com/slok/goresilience/metrics
 github.com/slok/goresilience/timeout
-# github.com/urfave/cli/v3 v3.14.0
-## explicit; go 1.22
+# github.com/urfave/cli/v3 v3.15.2
+## explicit; go 1.26
 github.com/urfave/cli/v3
 # github.com/x448/float16 v0.8.4
 ## explicit; go 1.11
@@ -617,8 +617,8 @@ golang.org/x/net/internal/httpcommon
 golang.org/x/net/internal/httpsfv
 golang.org/x/net/internal/timeseries
 golang.org/x/net/trace
-# golang.org/x/oauth2 v0.36.0
-## explicit; go 1.25.0
+# golang.org/x/oauth2 v0.37.0
+## explicit; go 1.26.0
 golang.org/x/oauth2
 golang.org/x/oauth2/internal
 # golang.org/x/sync v0.25.0
@@ -650,10 +650,10 @@ golang.org/x/text/unicode/norm
 # golang.org/x/time v0.15.0
 ## explicit; go 1.25.0
 golang.org/x/time/rate
-# google.golang.org/genproto/googleapis/rpc v0.0.0-20260817212433-ac3dfec99bb1
-## explicit; go 1.25.0
+# google.golang.org/genproto/googleapis/rpc v0.0.0-20260921155816-b14227669459
+## explicit; go 1.26.0
 google.golang.org/genproto/googleapis/rpc/status
-# google.golang.org/grpc v1.85.0
+# google.golang.org/grpc v1.86.0
 ## explicit; go 1.26.0
 google.golang.org/grpc
 google.golang.org/grpc/attributes
@@ -1079,3 +1079,6 @@ sigs.k8s.io/structured-merge-diff/v6/value
 # sigs.k8s.io/yaml v1.6.0
 ## explicit; go 1.22
 sigs.k8s.io/yaml
+# github.com/longhorn/go-common-libs => github.com/hookak/go-common-libs v0.0.0-20261231073724-27e5e2efee9f
+# github.com/longhorn/go-spdk-helper => github.com/hookak/go-spdk-helper v0.0.0-20261231075226-d985b1924fa0
+# github.com/longhorn/longhorn-spdk-engine => github.com/hookak/longhorn-spdk-engine v0.0.0-20261231075322-f94681df7f72

@@ -136,7 +136,13 @@ type Server struct {
 	// (e.g. /var/lib/longhorn). If empty, persistence is disabled.
 	metadataDir string
 
+	// initiatorOnly is set when there is no spdk_tgt: the server hosts only engine frontends, whose
+	// engines run on other nodes.
+	initiatorOnly bool
+
 	newServiceClient ServiceClientFactory
+
+	verifyInstances func() error
 }
 
 func validateAddressFamily(address string, configured commonnet.IPFamily) error {
@@ -154,7 +160,17 @@ func validateAddressFamily(address string, configured commonnet.IPFamily) error 
 	return nil
 }
 
-func NewServer(ctx context.Context, portStart, portEnd int32, ipFamily commonnet.IPFamily, newServiceClient ServiceClientFactory) (*Server, error) {
+// ServerOption changes how NewServer sets up the server.
+type ServerOption func(*Server)
+
+// WithInitiatorOnly sets up a server that hosts engine frontends only and needs no spdk_tgt.
+func WithInitiatorOnly() ServerOption {
+	return func(s *Server) {
+		s.initiatorOnly = true
+	}
+}
+
+func NewServer(ctx context.Context, portStart, portEnd int32, ipFamily commonnet.IPFamily, newServiceClient ServiceClientFactory, opts ...ServerOption) (*Server, error) {
 	var err error
 	ipFamily, err = commonnet.ParseIPFamily(string(ipFamily))
 	if err != nil {
@@ -165,24 +181,9 @@ func NewServer(ctx context.Context, portStart, portEnd int32, ipFamily commonnet
 		newServiceClient = GetServiceClient
 	}
 
-	cli, err := spdkclient.NewClient(ctx)
-	if err != nil {
-		return nil, err
-	}
-
 	bitmap, err := commonbitmap.NewBitmap(portStart, portEnd)
 	if err != nil {
 		return nil, err
-	}
-
-	if _, err = cli.BdevNvmeSetOptions(
-		replicaCtrlrLossTimeoutSec,
-		replicaReconnectDelaySec,
-		replicaFastIOFailTimeoutSec,
-		replicaTransportAckTimeout,
-		replicaKeepAliveTimeoutMs,
-		replicaEnableFlush); err != nil {
-		return nil, errors.Wrap(err, "failed to set NVMe options")
 	}
 
 	broadcasters := map[types.InstanceType]*broadcaster.Broadcaster{}
@@ -199,7 +200,6 @@ func NewServer(ctx context.Context, portStart, portEnd int32, ipFamily commonnet
 
 		hotplugActive: atomic.Bool{},
 
-		spdkClient:    cli,
 		portAllocator: bitmap,
 		ipFamily:      ipFamily,
 
@@ -226,6 +226,15 @@ func NewServer(ctx context.Context, portStart, portEnd int32, ipFamily commonnet
 		metadataDir:      types.MetadataDir,
 		newServiceClient: newServiceClient,
 	}
+	for _, opt := range opts {
+		opt(s)
+	}
+	s.verifyInstances = s.verify
+	if s.initiatorOnly {
+		s.verifyInstances = s.verifyEngineFrontends
+	} else if err := s.startTargetService(); err != nil {
+		return nil, err
+	}
 	s.hotplugActive.Store(true)
 
 	if _, err := s.broadcasters[types.InstanceTypeReplica].Subscribe(ctx, s.replicaBroadcastConnector); err != nil {
@@ -251,16 +260,41 @@ func NewServer(ctx context.Context, portStart, portEnd int32, ipFamily commonnet
 	// RecoverFromHost do not block on the unbuffered channel.
 	go s.broadcasting()
 
+	// Register the persisted engine frontends before the gRPC servers start,
+	// so that an engine frontend this server reports as not found is not one
+	// it is still recovering.
+	records, recoveryEfs := s.registerEngineFrontendRecords()
+
 	// Run engine frontend recovery asynchronously so that gRPC servers can
 	// start listening immediately. This prevents the liveness probe from
 	// killing the pod when recovery takes longer than the probe threshold
 	// (e.g. when persisted targets are unreachable).
-	go s.recoverEngineFrontends(ctx)
+	go s.recoverEngineFrontends(ctx, records, recoveryEfs)
 
 	// TODO: There is no need to maintain the replica map in cache when we can use one SPDK JSON API call to fetch the Lvol tree/chain info
 	go s.monitoring()
 
 	return s, nil
+}
+
+func (s *Server) startTargetService() error {
+	cli, err := spdkclient.NewClient(s.ctx)
+	if err != nil {
+		return err
+	}
+
+	if _, err = cli.BdevNvmeSetOptions(
+		replicaCtrlrLossTimeoutSec,
+		replicaReconnectDelaySec,
+		replicaFastIOFailTimeoutSec,
+		replicaTransportAckTimeout,
+		replicaKeepAliveTimeoutMs,
+		replicaEnableFlush); err != nil {
+		return errors.Wrap(err, "failed to set NVMe options")
+	}
+
+	s.spdkClient = cli
+	return nil
 }
 
 func (s *Server) monitoring() {
@@ -274,7 +308,7 @@ func (s *Server) monitoring() {
 			logrus.Info("spdk gRPC server: stopped monitoring replicas due to the context done")
 			done = true
 		case <-ticker.C:
-			err := s.verify()
+			err := s.verifyInstances()
 			if err == nil {
 				break
 			}
@@ -372,6 +406,21 @@ func (s *Server) verify() (err error) {
 	}
 
 	return s.syncVerifiedObjects(state)
+}
+
+func (s *Server) verifyEngineFrontends() error {
+	s.RLock()
+	efs := make([]*EngineFrontend, 0, len(s.engineFrontendMap))
+	for _, ef := range s.engineFrontendMap {
+		efs = append(efs, ef)
+	}
+	s.RUnlock()
+
+	for _, ef := range efs {
+		// The engine frontend records a failed verification in its own state.
+		_ = ef.ValidateAndUpdate(nil)
+	}
+	return nil
 }
 
 func (s *Server) applyVerifiedState(state *verifyState) bool {
@@ -1250,22 +1299,22 @@ func (s *Server) GetReplicaStruct(name string) *Replica {
 	return s.replicaMap[name]
 }
 
-// recoverEngineFrontends loads persisted engine frontend records from disk
-// and attempts to recover them by detecting existing NVMe initiators on the host.
-// This is called during server startup to restore state after instance-manager restart.
-func (s *Server) recoverEngineFrontends(ctx context.Context) {
+// registerEngineFrontendRecords loads persisted engine frontend records from disk
+// and registers an engine frontend for each in the pending state, to be recovered by
+// recoverEngineFrontends.
+func (s *Server) registerEngineFrontendRecords() ([]*EngineFrontendRecord, map[string]*EngineFrontend) {
 	if s.metadataDir == "" {
-		return
+		return nil, nil
 	}
 
 	records, err := loadEngineFrontendRecords(s.metadataDir)
 	if err != nil {
 		logrus.WithError(err).Error("Failed to load engine frontend records for recovery")
-		return
+		return nil, nil
 	}
 
 	if len(records) == 0 {
-		return
+		return nil, nil
 	}
 
 	logrus.Infof("Recovering %d engine frontend(s) from persisted records", len(records))
@@ -1299,6 +1348,7 @@ func (s *Server) recoverEngineFrontends(ctx context.Context) {
 			record.Frontend, record.SpecSize, 0, 0, s.updateChs[types.InstanceTypeEngineFrontend], s.newServiceClient)
 		ef.NvmeTcpFrontend.NrIoQueues = record.NrIoQueues
 		ef.metadataDir = s.metadataDir
+		ef.initiatorHostNetwork = s.initiatorOnly
 		ef.VolumeNQN = record.VolumeNQN
 		ef.VolumeNGUID = record.VolumeNGUID
 		ef.ActivePath = record.ActivePath
@@ -1342,6 +1392,12 @@ func (s *Server) recoverEngineFrontends(ctx context.Context) {
 	}
 	s.Unlock()
 
+	return records, recoveryEfs
+}
+
+// recoverEngineFrontends attempts to recover the engine frontends registered by
+// registerEngineFrontendRecords by detecting existing NVMe initiators on the host.
+func (s *Server) recoverEngineFrontends(ctx context.Context, records []*EngineFrontendRecord, recoveryEfs map[string]*EngineFrontend) {
 	// Attempt to recover each frontend's initiator state from the host.
 	// This is done outside the server lock to avoid holding it during potentially
 	// slow NVMe device discovery operations.

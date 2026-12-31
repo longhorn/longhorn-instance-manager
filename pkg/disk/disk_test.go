@@ -250,3 +250,27 @@ func TestServerDiskReplicaInstanceList(t *testing.T) {
 		})
 	}
 }
+
+func TestNewServerWithoutSPDKTargetHasNoBlockDisk(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	srv, err := NewServer(ctx, false, "localhost:8504", nil, false)
+	if err != nil {
+		t.Fatalf("NewServer should succeed without spdk_tgt, got %v", err)
+	}
+
+	_, err = srv.DiskGet(ctx, &rpc.DiskGetRequest{DiskType: rpc.DiskType_block, DiskName: "block-disk", DiskPath: "/dev/vdb"})
+	if code := grpcstatus.Code(err); code != grpccodes.FailedPrecondition {
+		t.Errorf("DiskGet of a block disk: got code %v (%v), want %v", code, err, grpccodes.FailedPrecondition)
+	}
+	_, err = srv.DiskCreate(ctx, &rpc.DiskCreateRequest{DiskType: rpc.DiskType_block, DiskName: "block-disk", DiskPath: "/dev/vdb"})
+	if code := grpcstatus.Code(err); code != grpccodes.FailedPrecondition {
+		t.Errorf("DiskCreate of a block disk: got code %v (%v), want %v", code, err, grpccodes.FailedPrecondition)
+	}
+
+	_, err = srv.DiskReplicaInstanceList(ctx, &rpc.DiskReplicaInstanceListRequest{DiskType: rpc.DiskType_block, DiskName: "block-disk"})
+	if code := grpcstatus.Code(err); code != grpccodes.FailedPrecondition {
+		t.Errorf("DiskReplicaInstanceList of a block disk: got code %v (%v), want %v", code, err, grpccodes.FailedPrecondition)
+	}
+}
