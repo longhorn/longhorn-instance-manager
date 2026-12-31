@@ -279,12 +279,19 @@ func (ops FilesystemDiskOps) DiskReplicaInstanceList(req *rpc.DiskReplicaInstanc
 }
 
 func (ops BlockDiskOps) DiskReplicaInstanceList(req *rpc.DiskReplicaInstanceListRequest) (*rpc.DiskReplicaInstanceListResponse, error) {
+	if req.DiskUuid == "" {
+		return nil, grpcstatus.Error(grpccodes.InvalidArgument, "disk UUID is required")
+	}
 	replicas, err := ops.spdkClient.ReplicaList()
 	if err != nil {
 		return nil, grpcstatus.Error(grpccodes.Internal, err.Error())
 	}
 	instances := map[string]*rpc.ReplicaInstance{}
 	for name, replica := range replicas {
+		// Skip replicas on other disks. A block disk's UUID is its lvstore UUID.
+		if replica.LvsUUID != req.DiskUuid {
+			continue
+		}
 		instances[name] = replicaToReplicaInstance(replica)
 	}
 	return &rpc.DiskReplicaInstanceListResponse{
@@ -318,7 +325,26 @@ func (ops FilesystemDiskOps) DiskReplicaInstanceDelete(req *rpc.DiskReplicaInsta
 }
 
 func (ops BlockDiskOps) DiskReplicaInstanceDelete(req *rpc.DiskReplicaInstanceDeleteRequest) (*emptypb.Empty, error) {
-	err := ops.spdkClient.ReplicaDelete(req.ReplciaInstanceName, true)
+	replica, err := ops.spdkClient.ReplicaGet(req.ReplciaInstanceName)
+	if err != nil && grpcstatus.Code(err) != grpccodes.NotFound {
+		return nil, grpcstatus.Error(grpccodes.Internal, err.Error())
+	}
+	if err != nil || replica == nil {
+		// SPDK has no replica with this name, so there is nothing to delete.
+		logrus.Warnf("Disk Server: Skipped the delete of replica instance %v on disk %v with UUID %v: the replica is not found",
+			req.ReplciaInstanceName, req.DiskName, req.DiskUuid)
+		return &emptypb.Empty{}, nil
+	}
+	// SPDK deletes a replica by name, whichever lvstore holds it. Refuse the
+	// delete when the replica is not on the requested disk.
+	if replica.LvsUUID != req.DiskUuid {
+		err = grpcstatus.Errorf(grpccodes.NotFound, "cannot find replica instance %v on disk %v with UUID %v: it is on lvstore %v with UUID %v",
+			req.ReplciaInstanceName, req.DiskName, req.DiskUuid, replica.LvsName, replica.LvsUUID)
+		logrus.WithError(err).Warn("Disk Server: Skipped the delete of the replica instance on another lvstore")
+		return nil, err
+	}
+
+	err = ops.spdkClient.ReplicaDelete(req.ReplciaInstanceName, true)
 	if err != nil {
 		return nil, grpcstatus.Error(grpccodes.Internal, err.Error())
 	}
