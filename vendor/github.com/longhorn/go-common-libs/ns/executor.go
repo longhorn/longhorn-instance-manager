@@ -31,6 +31,9 @@ type Executor struct {
 	processName string            // The name of the associated process.
 	processDir  string            // The process directory.
 
+	// nsDirectoryOverrides holds the directory of the namespaces that are not entered from nsDirectory.
+	nsDirectoryOverrides map[types.Namespace]string
+
 	executor exec.ExecuteInterface // An interface for executing commands. This allows mocking for unit tests.
 }
 
@@ -41,17 +44,30 @@ type Executor struct {
 // the directory where the process information is stored. It will also verify the
 // existence of the nsenter binary.
 func NewNamespaceExecutor(processName, procDirectory string, namespaces []types.Namespace) (*Executor, error) {
+	return NewNamespaceExecutorWithProcDirectories(processName, procDirectory, namespaces, nil)
+}
+
+// NewNamespaceExecutorWithProcDirectories creates a namespace executor like NewNamespaceExecutor,
+// except that each namespace in namespaceProcDirectories is entered from its own proc directory, for
+// example the network namespace of the host with the mount namespace of the current container.
+func NewNamespaceExecutorWithProcDirectories(processName, procDirectory string, namespaces []types.Namespace, namespaceProcDirectories map[types.Namespace]string) (*Executor, error) {
 	nsDir, err := proc.GetProcessNamespaceDirectory(processName, procDirectory)
 	if err != nil {
 		return nil, err
 	}
 
+	nsDirectoryOverrides := map[types.Namespace]string{}
+	for ns, procDir := range namespaceProcDirectories {
+		nsDirectoryOverrides[ns] = proc.GetHostNamespaceDirectory(procDir)
+	}
+
 	NamespaceExecutor := &Executor{
-		namespaces:  namespaces,
-		nsDirectory: nsDir,
-		processName: processName,
-		processDir:  procDirectory,
-		executor:    exec.NewExecutor(),
+		namespaces:           namespaces,
+		nsDirectory:          nsDir,
+		processName:          processName,
+		processDir:           procDirectory,
+		nsDirectoryOverrides: nsDirectoryOverrides,
+		executor:             exec.NewExecutor(),
 	}
 
 	if _, err := NamespaceExecutor.executor.Execute(nil, types.NsBinary, []string{"-V"}, types.ExecuteDefaultTimeout); err != nil {
@@ -76,7 +92,11 @@ func (nsexec *Executor) refresh() error {
 func (nsexec *Executor) prepareCommandArgs(binary string, args, envs []string) []string {
 	cmdArgs := []string{}
 	for _, ns := range nsexec.namespaces {
-		nsPath := filepath.Join(nsexec.nsDirectory, ns.String())
+		nsDir := nsexec.nsDirectory
+		if dir, ok := nsexec.nsDirectoryOverrides[ns]; ok {
+			nsDir = dir
+		}
+		nsPath := filepath.Join(nsDir, ns.String())
 		switch ns {
 		case types.NamespaceIpc:
 			cmdArgs = append(cmdArgs, "--ipc="+nsPath)

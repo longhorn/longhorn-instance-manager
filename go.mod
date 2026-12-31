@@ -13,9 +13,9 @@ require (
 	github.com/longhorn/longhorn-spdk-engine v1.14.0-dev-20261227.0.20261229122721-cc9ce561840f
 	github.com/longhorn/types v0.0.0-20261230123205-408d603beb1f
 	github.com/sirupsen/logrus v1.10.2
-	github.com/urfave/cli/v3 v3.14.0
+	github.com/urfave/cli/v3 v3.15.2
 	golang.org/x/sync v0.25.0
-	google.golang.org/grpc v1.85.0
+	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12
 	gopkg.in/check.v1 v1.0.0-20201130134442-10cb98267c6c
 	k8s.io/mount-utils v0.37.3
@@ -121,12 +121,12 @@ require (
 	golang.org/x/crypto v0.60.0 // indirect
 	golang.org/x/exp v0.0.0-20260813180055-c1d0aacb2297 // indirect
 	golang.org/x/net v0.64.0 // indirect
-	golang.org/x/oauth2 v0.36.0 // indirect
+	golang.org/x/oauth2 v0.37.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/term v0.48.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
 	golang.org/x/time v0.15.0 // indirect
-	google.golang.org/genproto/googleapis/rpc v0.0.0-20260817212433-ac3dfec99bb1 // indirect
+	google.golang.org/genproto/googleapis/rpc v0.0.0-20260921155816-b14227669459 // indirect
 	gopkg.in/evanphx/json-patch.v4 v4.13.0 // indirect
 	gopkg.in/inf.v0 v0.9.1 // indirect
 	k8s.io/api v0.37.3 // indirect
@@ -140,3 +140,9 @@ require (
 	sigs.k8s.io/structured-merge-diff/v6 v6.4.2 // indirect
 	sigs.k8s.io/yaml v1.6.0 // indirect
 )
+
+replace github.com/longhorn/go-common-libs => github.com/hookak/go-common-libs v0.0.0-20261231073724-27e5e2efee9f
+
+replace github.com/longhorn/go-spdk-helper => github.com/hookak/go-spdk-helper v0.0.0-20261231075226-d985b1924fa0
+
+replace github.com/longhorn/longhorn-spdk-engine => github.com/hookak/longhorn-spdk-engine v0.0.0-20261231075322-f94681df7f72
