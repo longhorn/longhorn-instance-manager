@@ -2,6 +2,7 @@ package spdk
 
 import (
 	"fmt"
+	"net"
 	"strconv"
 	"sync"
 
@@ -361,13 +362,13 @@ func (s *Shard) SetErrorState() {
 // inside the same SPDK process (same workaround as ShardGroup.Expand at the
 // head-lvol layer).
 //
-// Expand only runs when the shard is Running, and any failure moves the
-// shard to Error via the defer. To recover, replace the shard; do not
-// retry. A retry is unsafe because the stop/resize/re-expose sequence is
-// not idempotent: after a failure IsExposed is already false, so a retry
-// skips the stop, never re-exposes, and reports success while the NVMe-oF
-// target stays down. Moving to Error also keeps the failure visible;
-// otherwise Sync sees IsExposed=false and reports the shard healthy.
+// Expand only runs when the shard is Running. What a failure does depends on
+// whether the shard was exposed:
+//   - Exposed: the shard moves to Error. To recover, replace the shard. A
+//     retry would find IsExposed already false, never expose the shard again,
+//     and report success while other nodes cannot reach it.
+//   - Not exposed: a local ShardGroup uses the lvol directly. The shard stays
+//     Running, and Expand can be called again.
 func (s *Shard) Expand(spdkClient *spdkclient.Client, newSize uint64) (err error) {
 	s.Lock()
 	if s.State != types.InstanceStateRunning {
@@ -377,11 +378,17 @@ func (s *Shard) Expand(spdkClient *spdkclient.Client, newSize uint64) (err error
 			s.Name, s.State)
 	}
 	prevState, prevErrorMsg, prevSize := s.State, s.ErrorMsg, s.SizeBytes
+	wasExposed := s.IsExposed
 	defer func() {
 		if err != nil {
 			s.log.WithError(err).Errorf("Failed to expand shard %s", s.Name)
-			s.State = types.InstanceStateError
-			s.ErrorMsg = err.Error()
+			// A shard that was not exposed is used directly by a local
+			// ShardGroup, which still has its lvol open. Keep it Running so
+			// that Expand can be called again.
+			if wasExposed {
+				s.State = types.InstanceStateError
+				s.ErrorMsg = err.Error()
+			}
 		}
 		updateRequired := s.State != prevState || s.ErrorMsg != prevErrorMsg || s.SizeBytes != prevSize
 		s.Unlock()
@@ -407,14 +414,14 @@ func (s *Shard) Expand(spdkClient *spdkclient.Client, newSize uint64) (err error
 
 	reExposeBdev := false
 	if s.IsExposed {
-		if err := spdkClient.StopExposeBdev(s.Nqn); err != nil && !jsonrpc.IsJSONRPCRespErrorNoSuchDevice(err) {
+		if err := shardStopExposeBdev(spdkClient, s.Nqn); err != nil && !jsonrpc.IsJSONRPCRespErrorNoSuchDevice(err) {
 			return errors.Wrapf(err, "failed to stop exposing shard %s before expansion", s.Name)
 		}
 		s.IsExposed = false
 		reExposeBdev = true
 	}
 
-	resized, err := spdkClient.BdevLvolResize(s.Alias, util.BytesToMiB(newSize))
+	resized, err := shardLvolResize(spdkClient, s.Alias, util.BytesToMiB(newSize))
 	if err != nil {
 		return errors.Wrapf(err, "failed to resize shard %s", s.Name)
 	}
@@ -433,6 +440,91 @@ func (s *Shard) Expand(spdkClient *spdkclient.Client, newSize uint64) (err error
 	s.SizeBytes = newSize
 
 	s.log.Info("Expanding shard complete")
+	return nil
+}
+
+// StopExposeForLocalAttach stops exposing the shard over NVMe-oF and returns
+// its lvol alias, so that a ShardGroup in the same SPDK process can use the
+// lvol directly as a base bdev. The shard stays Running and keeps its port.
+//
+// notAttachable is set, with a nil error, when the caller has to connect
+// over NVMe-oF instead: address is not this shard's address (a replacement
+// keeps the name of the shard it replaces), or the shard is not Running.
+func (s *Shard) StopExposeForLocalAttach(spdkClient *spdkclient.Client, address string) (alias, notAttachable string, err error) {
+	s.Lock()
+	defer s.Unlock()
+
+	if localAddress := net.JoinHostPort(s.IP, strconv.Itoa(int(s.Port))); localAddress != address {
+		return "", fmt.Sprintf("the requested address %s is not the address %s of the shard in this process", address, localAddress), nil
+	}
+	if s.State != types.InstanceStateRunning {
+		return "", fmt.Sprintf("the shard is not running (state %s)", s.State), nil
+	}
+
+	// While the shard is exposed, the NVMe-oF target holds an exclusive
+	// write claim on the lvol, and bdev_ec cannot open it for writing.
+	if s.IsExposed {
+		// StopExposeBdev removes the listener, the namespace and the
+		// subsystem in turn. A failure part way leaves an export that
+		// nothing can reach, so call it once more before giving up: it
+		// skips what is already gone and finishes the rest.
+		err := shardStopExposeBdev(spdkClient, s.Nqn)
+		if err != nil && !jsonrpc.IsJSONRPCRespErrorNoSuchDevice(err) {
+			s.log.WithError(err).Warn("Failed to stop exposing the shard for local attach, trying once more")
+			err = shardStopExposeBdev(spdkClient, s.Nqn)
+		}
+		if err != nil && !jsonrpc.IsJSONRPCRespErrorNoSuchDevice(err) {
+			return "", "", errors.Wrapf(err, "failed to stop exposing shard %s for local attach", s.Name)
+		}
+		s.IsExposed = false
+		s.log.Info("Stopped exposing shard for local attach")
+	}
+
+	return s.Alias, "", nil
+}
+
+// LvolUUID returns the UUID of the shard lvol, which is also the canonical
+// bdev name SPDK reports for it.
+func (s *Shard) LvolUUID() string {
+	s.RLock()
+	defer s.RUnlock()
+	return s.UUID
+}
+
+// StartExposeAfterLocalDetach exposes the shard over NVMe-oF again, undoing
+// StopExposeForLocalAttach. Call it only after the local ShardGroup has
+// closed the lvol.
+//
+// If the shard cannot be exposed, it moves to the Error state. This prevents
+// the shard from reporting Running while other nodes cannot reach it.
+func (s *Shard) StartExposeAfterLocalDetach(spdkClient *spdkclient.Client) (err error) {
+	s.Lock()
+	defer func() {
+		if err != nil {
+			s.State = types.InstanceStateError
+			s.ErrorMsg = err.Error()
+		}
+		s.Unlock()
+		if err != nil {
+			s.UpdateCh <- nil
+		}
+	}()
+
+	if s.State != types.InstanceStateRunning || s.IsExposed {
+		return nil
+	}
+
+	if err := shardStartExposeBdev(spdkClient, s.Nqn, s.UUID, generateNGUID(s.LvolName), s.IP, strconv.Itoa(int(s.Port))); err != nil {
+		// A failed expose can leave the subsystem behind. Remove it, or
+		// the next expose fails because the subsystem already exists.
+		if stopErr := shardStopExposeBdev(spdkClient, s.Nqn); stopErr != nil && !jsonrpc.IsJSONRPCRespErrorNoSuchDevice(stopErr) {
+			s.log.WithError(stopErr).Warn("Failed to remove the NVMe-oF subsystem after a failed expose")
+		}
+		return errors.Wrapf(err, "failed to expose shard %s after local detach", s.Name)
+	}
+	s.IsExposed = true
+	s.log.Info("Exposed shard again after local detach")
+
 	return nil
 }
 
